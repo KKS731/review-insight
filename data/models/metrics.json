@@ -1,0 +1,299 @@
+{
+  "train": {
+    "source": "Amazon Reviews 2023 · Appliances",
+    "per_class": 50000,
+    "n_train": 90000,
+    "n_test": 10000,
+    "features": 60000,
+    "label_rule": "4–5 星 = 好评，1–2 星 = 差评，3 星不参与训练"
+  },
+  "results": [
+    {
+      "set": "同类其他商品（留出集）",
+      "n": 10000,
+      "accuracy": 0.9352,
+      "f1_neg": 0.9358,
+      "confusion": [
+        [
+          4725,
+          275
+        ],
+        [
+          373,
+          4627
+        ]
+      ],
+      "model": "逻辑回归"
+    },
+    {
+      "set": "同类其他商品（留出集）",
+      "n": 10000,
+      "accuracy": 0.9216,
+      "f1_neg": 0.9238,
+      "confusion": [
+        [
+          4749,
+          251
+        ],
+        [
+          533,
+          4467
+        ]
+      ],
+      "model": "朴素贝叶斯"
+    },
+    {
+      "set": "同类其他商品（留出集）",
+      "n": 10000,
+      "accuracy": 0.7474,
+      "f1_neg": 0.7275,
+      "confusion": [
+        [
+          3372,
+          1628
+        ],
+        [
+          898,
+          4102
+        ]
+      ],
+      "model": "VADER 情感词典"
+    },
+    {
+      "set": "示例制冰机评论",
+      "n": 19356,
+      "accuracy": 0.9159,
+      "f1_neg": 0.8695,
+      "confusion": [
+        [
+          5419,
+          205
+        ],
+        [
+          1422,
+          12310
+        ]
+      ],
+      "model": "逻辑回归"
+    },
+    {
+      "set": "示例制冰机评论",
+      "n": 19356,
+      "accuracy": 0.8893,
+      "f1_neg": 0.8368,
+      "confusion": [
+        [
+          5494,
+          130
+        ],
+        [
+          2013,
+          11719
+        ]
+      ],
+      "model": "朴素贝叶斯"
+    },
+    {
+      "set": "示例制冰机评论",
+      "n": 19356,
+      "accuracy": 0.7868,
+      "f1_neg": 0.6233,
+      "confusion": [
+        [
+          3414,
+          2210
+        ],
+        [
+          1917,
+          11815
+        ]
+      ],
+      "model": "VADER 情感词典"
+    },
+    {
+      "set": "制冰机评论标题（短文本）",
+      "n": 19156,
+      "accuracy": 0.9093,
+      "f1_neg": 0.8517,
+      "confusion": [
+        [
+          4989,
+          617
+        ],
+        [
+          1120,
+          12430
+        ]
+      ],
+      "model": "逻辑回归"
+    },
+    {
+      "set": "制冰机评论标题（短文本）",
+      "n": 19156,
+      "accuracy": 0.888,
+      "f1_neg": 0.8271,
+      "confusion": [
+        [
+          5130,
+          476
+        ],
+        [
+          1669,
+          11881
+        ]
+      ],
+      "model": "朴素贝叶斯"
+    },
+    {
+      "set": "制冰机评论标题（短文本）",
+      "n": 19156,
+      "accuracy": 0.7496,
+      "f1_neg": 0.666,
+      "confusion": [
+        [
+          4781,
+          825
+        ],
+        [
+          3971,
+          9579
+        ]
+      ],
+      "model": "VADER 情感词典"
+    },
+    {
+      "set": "示例制冰机评论（200 条抽样）",
+      "n": 200,
+      "accuracy": 0.94,
+      "f1_neg": 0.9429,
+      "confusion": [
+        [
+          99,
+          1
+        ],
+        [
+          11,
+          89
+        ]
+      ],
+      "model": "DeepSeek 零样本"
+    },
+    {
+      "set": "示例制冰机评论（200 条抽样）",
+      "n": 200,
+      "accuracy": 0.925,
+      "f1_neg": 0.9275,
+      "confusion": [
+        [
+          96,
+          4
+        ],
+        [
+          11,
+          89
+        ]
+      ],
+      "model": "逻辑回归"
+    },
+    {
+      "set": "示例制冰机评论（200 条抽样）",
+      "n": 200,
+      "accuracy": 0.9,
+      "f1_neg": 0.9065,
+      "confusion": [
+        [
+          97,
+          3
+        ],
+        [
+          17,
+          83
+        ]
+      ],
+      "model": "朴素贝叶斯"
+    },
+    {
+      "set": "示例制冰机评论（200 条抽样）",
+      "n": 200,
+      "accuracy": 0.75,
+      "f1_neg": 0.7253,
+      "confusion": [
+        [
+          66,
+          34
+        ],
+        [
+          16,
+          84
+        ]
+      ],
+      "model": "VADER 情感词典"
+    }
+  ],
+  "top_features": {
+    "pos": [
+      "great",
+      "perfect",
+      "perfectly",
+      "love",
+      "excellent",
+      "easy",
+      "good",
+      "works",
+      "saved",
+      "amazing",
+      "nice",
+      "happy",
+      "best",
+      "well",
+      "glad",
+      "better than",
+      "fixed",
+      "no more",
+      "awesome",
+      "pleased",
+      "they work",
+      "no issues",
+      "not to",
+      "fits",
+      "helps",
+      "does what",
+      "highly recommend",
+      "satisfied",
+      "exactly",
+      "not bad"
+    ],
+    "neg": [
+      "not",
+      "disappointed",
+      "doesn't",
+      "months",
+      "not recommend",
+      "broke",
+      "useless",
+      "return",
+      "returning",
+      "terrible",
+      "not worth",
+      "disappointing",
+      "junk",
+      "worse",
+      "horrible",
+      "failed",
+      "weeks",
+      "doesn",
+      "poor",
+      "does not",
+      "returned",
+      "didn't",
+      "defective",
+      "waste of",
+      "not good",
+      "lasted",
+      "leaked",
+      "poorly",
+      "damaged",
+      "not buy"
+    ]
+  }
+}

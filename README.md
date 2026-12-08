@@ -1,21 +1,117 @@
 # Review Insight · 跨境电商英文评论洞察
 
-上传亚马逊等平台的英文买家评论，自动统计好评 / 差评，提炼买家吐槽和夸赞的高频点，对比竞品，辅助选品。
+上传亚马逊等平台的英文买家评论，自动统计好评 / 差评，提炼买家**吐槽**和**夸赞**的高频点，对比竞品，并由大模型生成选品报告，辅助跨境卖家选品。
 
-> 开发中：后端搭建阶段，前端待定。
+内置示例：亚马逊评论数最多的 6 款便携制冰机（AGLUCKY、GE Profile Opal、EUHOMY、Silonn、hOmeLabs、Frigidaire），共 20,523 条真实买家评论。
+
+> 当前进度：后端完成，前端待定。
+
+## 功能
+
+| 功能 | 说明 | 用到的方法 |
+|---|---|---|
+| 上传评论 | CSV / Excel / JSON / JSONL，自动识别评论、星级、日期、商品等列；兼容亚马逊导出格式（`4.0 out of 5 stars`、`Reviewed in … on March 3, 2023`） | 规则解析 |
+| 好评 / 差评 | 有星级按星级（4–5 好评、1–2 差评）；没有星级用情感模型判断；标出「星级与文字矛盾」的评论 | TF-IDF + 逻辑回归 |
+| 吐槽点 / 夸赞点 | 12 个评价方面（耐用性、售后、制冰速度、噪音、漏水……）的吐槽率、夸赞率、净口碑和代表原句 | 方面词典 + 词形还原 |
+| 关键性分析 | 差评中显著多于好评的词，反之亦然 | 对数似然比（Dunning 1993） |
+| 竞品对比 | 商品 × 方面 的吐槽率矩阵，指出每个方面最好 / 最差的竞品 | 统计 |
+| 趋势 | 评分、差评占比、某方面吐槽率随时间的变化 | 统计 |
+| 索引行 | 关键词在评论中的上下文（KWIC） | 语料库检索 |
+| AI 选品报告 | 把统计结果交给 DeepSeek，生成结论、各竞品优劣、差异化机会、选品和 Listing 建议 | 大模型 |
+| 自动归纳方面 | 上传其他品类时，由 DeepSeek 根据关键词归纳评价方面 | 关键性分析 + 大模型 |
+
+## 运行
+
+需要 Python 3.10+。
+
+```bash
+pip install -r requirements.txt
+python -c "import nltk; [nltk.download(p) for p in ['stopwords', 'wordnet', 'omw-1.4', 'vader_lexicon']]"
+
+cp .env.example .env          # 可选：填入 DeepSeek API Key，用于生成 AI 报告
+uvicorn backend.app.main:app --reload --port 8000
+```
+
+打开 http://127.0.0.1:8000/docs 查看并调试全部接口。
+
+测试：`python -m pytest -q`
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/health` | 服务状态（是否配置了大模型、情感模型） |
+| GET | `/api/model` | 情感模型训练信息与各方法准确率对比 |
+| POST | `/api/classify` | 对任意英文文本判断好评 / 差评，可返回判断依据 |
+| GET | `/api/lexicons` | 可用的方面词典 |
+| GET | `/api/datasets` | 数据集列表 |
+| POST | `/api/datasets` | 上传评论文件（表单字段：`file`、`name`、`lexicon`、`mapping`） |
+| POST | `/api/datasets/preview` | 只解析不保存，查看自动识别的列 |
+| GET / DELETE | `/api/datasets/{id}` | 数据集信息 / 删除上传的数据集 |
+| POST | `/api/datasets/{id}/aspects/induce` | DeepSeek 自动归纳方面词典 |
+| GET | `/api/datasets/{id}/overview` | 总览（可加 `?product=`） |
+| GET | `/api/datasets/{id}/products` | 各商品概况与主要吐槽 / 夸赞点 |
+| GET | `/api/datasets/{id}/trend` | 趋势（`freq=auto/M/Q/Y`，`aspect=`） |
+| GET | `/api/datasets/{id}/keyness` | 关键性分析（`target=neg&reference=pos`） |
+| GET | `/api/datasets/{id}/aspects` | 各方面吐槽率、夸赞率 |
+| GET | `/api/datasets/{id}/aspects/{aspect}/examples` | 代表性原句（带高亮区间） |
+| GET | `/api/datasets/{id}/compare` | 竞品 × 方面 对比矩阵 |
+| GET | `/api/datasets/{id}/kwic` | 索引行（`term=stopped working`） |
+| GET | `/api/datasets/{id}/reviews` | 评论检索（按商品、好差评、星级、方面、关键词、矛盾评论筛选） |
+| GET | `/api/datasets/{id}/reviews/{rid}` | 单条评论详情与模型判断依据 |
+| GET / POST | `/api/datasets/{id}/report` | 读取 / 生成 AI 选品报告 |
+
+指标定义：
+- **吐槽率**：差评且提到该方面的评论数 ÷ 该商品全部评论数（每 100 条评论里有几条在吐槽它）
+- **夸赞率**：好评且提到该方面的评论数 ÷ 全部评论数
+- **净口碑**：(好评提及 − 差评提及) ÷ (好评提及 + 差评提及)，−1 全是吐槽，+1 全是夸赞
+
+## 情感模型
+
+在 Amazon Reviews 2023 小家电类中随机抽取好评、差评各 50,000 条（排除示例的 6 款商品）训练，`scripts/train_sentiment.py` 可复现：
+
+| 方法 | 同类其他商品 | 制冰机评论 | 制冰机评论标题（短文本） |
+|---|---|---|---|
+| TF-IDF + 逻辑回归（采用） | 93.5% | 91.6% | 90.9% |
+| TF-IDF + 朴素贝叶斯 | 92.2% | 88.9% | 88.8% |
+| VADER 情感词典 | 74.7% | 78.7% | 75.0% |
+
+在 200 条制冰机评论抽样上，DeepSeek 零样本 94.0%，逻辑回归 92.5%。大模型只高 1.5 个百分点但每条都要调用 API，所以批量判断用本地模型，大模型只用于写报告。
 
 ## 目录
 
 ```
-backend/app/     FastAPI 后端
-scripts/         数据准备与模型训练脚本
-data/sample/     示例数据：亚马逊便携制冰机头部竞品评论
-data/models/     训练好的情感分类模型
-data/aspects/    评论方面词典
-data/raw/        原始语料（不提交，需自行下载）
-tests/           接口测试
+backend/app/
+  main.py        接口
+  loader.py      上传文件解析、列识别
+  store.py       数据集管理
+  analysis.py    统计分析
+  aspects.py     方面词典与高亮
+  sentiment.py   情感模型
+  report.py      AI 报告、自动归纳方面
+  llm.py         DeepSeek 调用
+  textutil.py    清洗、分词、词形还原
+scripts/
+  build_sample.py     从原始语料抽取示例数据
+  train_sentiment.py  训练并评估情感模型
+data/
+  sample/   示例数据（评论、商品信息、一份已生成的 AI 报告）
+  models/   情感模型及评估结果
+  aspects/  方面词典（制冰机专用、通用）
+  raw/      原始语料（不提交）
+tests/      接口测试
 ```
 
-## 数据来源
+## 数据准备（仅重新生成示例数据或重新训练时需要）
 
-示例数据来自 UCSD McAuley Lab 公开的 [Amazon Reviews 2023](https://amazon-reviews-2023.github.io/) 数据集（Appliances 类）。
+原始语料来自 UCSD McAuley Lab 公开的 [Amazon Reviews 2023](https://amazon-reviews-2023.github.io/)（Appliances 类，约 1.2GB），国内可从镜像下载到 `data/raw/`：
+
+```bash
+BASE=https://hf-mirror.com/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw
+curl -L -C - -o data/raw/meta_Appliances.jsonl $BASE/meta_categories/meta_Appliances.jsonl
+curl -L -C - -o data/raw/Appliances.jsonl      $BASE/review_categories/Appliances.jsonl
+python scripts/build_sample.py
+python scripts/train_sentiment.py --deepseek
+```
+
+数据引用：Hou, Y., Li, J., He, Z., Yan, A., Chen, X., & McAuley, J. (2024). *Bridging Language and Items for Retrieval and Recommendation*. arXiv:2403.03952.
