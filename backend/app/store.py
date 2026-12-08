@@ -122,7 +122,7 @@ class Registry:
     def load_sample(self):
         meta = json.loads((SAMPLE_DIR / "ice_makers.products.json").read_text(encoding="utf8"))
         lex = load_lexicon("ice_maker")
-        ds = Dataset(id=SAMPLE_ID, name="便携制冰机 · 亚马逊头部 6 款", kind="sample",
+        ds = Dataset(id=SAMPLE_ID, name="亚马逊评论最多的 6 款便携制冰机", kind="sample",
                      reviews=self._sample_reviews(lex), products={p["id"]: p for p in meta["products"]},
                      lexicon=lex, source=meta["source"], created_at="2026-12-08")
         self._items[ds.id] = ds

@@ -4,9 +4,16 @@
 文档：http://127.0.0.1:8000/docs
 """
 import json
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+
+# Windows 注册表常把 .js 登记成 text/plain，浏览器会拒绝执行，这里强制改正
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("font/woff2", ".woff2")
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -207,8 +214,9 @@ def compare(ds_id: str):
 
 @app.get("/api/datasets/{ds_id}/kwic", tags=["分析"], summary="关键词索引行（concordance）")
 def kwic(ds_id: str, term: str, product: str | None = None, label: Label | None = None,
-         width: int = Query(60, ge=10, le=200), limit: int = Query(50, ge=1, le=500)):
-    return _call(analysis.kwic, _ds(ds_id), term, product, label, width, limit)
+         width: int = Query(60, ge=10, le=200), limit: int = Query(50, ge=1, le=500),
+         mode: Literal["auto", "lemma", "text"] = "auto"):
+    return _call(analysis.kwic, _ds(ds_id), term, product, label, width, limit, mode)
 
 
 @app.get("/api/datasets/{ds_id}/reviews", tags=["分析"], summary="评论检索与筛选")

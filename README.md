@@ -4,8 +4,6 @@
 
 内置示例：亚马逊评论数最多的 6 款便携制冰机（AGLUCKY、GE Profile Opal、EUHOMY、Silonn、hOmeLabs、Frigidaire），共 20,523 条真实买家评论。
 
-> 当前进度：后端完成，前端待定。
-
 ## 功能
 
 | 功能 | 说明 | 用到的方法 |
@@ -22,19 +20,26 @@
 
 ## 运行
 
-需要 Python 3.10+。
+需要 Python 3.10+ 和 Node.js 18+。
 
 ```bash
+# 后端依赖
 pip install -r requirements.txt
 python -c "import nltk; [nltk.download(p) for p in ['stopwords', 'wordnet', 'omw-1.4', 'vader_lexicon']]"
+cp .env.example .env          # 可选：填入 DeepSeek API Key，用于生成选品建议
 
-cp .env.example .env          # 可选：填入 DeepSeek API Key，用于生成 AI 报告
-uvicorn backend.app.main:app --reload --port 8000
+# 前端打包（产物在 frontend/dist，由后端直接托管）
+cd frontend && npm install && npm run build && cd ..
+
+# 启动
+uvicorn backend.app.main:app --port 8000
 ```
 
-打开 http://127.0.0.1:8000/docs 查看并调试全部接口。
+打开 http://127.0.0.1:8000 使用；接口文档在 http://127.0.0.1:8000/docs 。
 
-测试：`python -m pytest -q`
+开发前端时另开一个终端运行 `cd frontend && npm run dev`，访问 http://127.0.0.1:5173（接口自动转发到 8000 端口）。
+
+测试：`python -m pytest -q`；界面截图检查：`cd frontend && npm run shot`
 
 ## 接口
 
@@ -81,6 +86,7 @@ uvicorn backend.app.main:app --reload --port 8000
 ## 目录
 
 ```
+frontend/src/    前端（React + Vite）
 backend/app/
   main.py        接口
   loader.py      上传文件解析、列识别

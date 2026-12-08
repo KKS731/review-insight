@@ -13,7 +13,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from .aspects import highlight
+from .aspects import highlight, normalize_term
 from .store import Dataset
 from .textutil import sentences
 
@@ -213,7 +213,7 @@ def aspect_examples(ds: Dataset, aspect_id: str, product: str | None = None, lab
     sub = sub.sort_values(["helpful_votes", "date"], ascending=[False, False])
     # 候选：每条评论中命中该方面、长度适中的句子
     cands = []
-    for _, r in sub.head(limit * 5).iterrows():
+    for _, r in sub.head(limit * 10).iterrows():
         for s in sentences(r["text"]):
             spans = highlight(s, a.keys)
             if spans and 30 <= len(s) <= 320:
@@ -223,8 +223,11 @@ def aspect_examples(ds: Dataset, aspect_id: str, product: str | None = None, lab
     # 每条评论只取一句：差评取模型判断最负面的那句，好评取最正面的那句，避免选到只是顺带提到的句子
     from . import sentiment
     probs = sentiment.predict_proba([c[1] for c in cands]) if sentiment.available() else [0.5] * len(cands)
+    # 句子本身的倾向要和好评 / 差评一致：好评里「别家的机器用一年就坏了」这种句子不算夸耐用
+    agree = [(c, p) for c, p in zip(cands, probs) if (p < 0.5 if label == "neg" else p > 0.5)]
+    pool = agree if agree else list(zip(cands, probs))
     best = {}
-    for (r, s, spans), p in zip(cands, probs):
+    for (r, s, spans), p in pool:
         score = -p if label == "neg" else p
         if r["rid"] not in best or score > best[r["rid"]][0]:
             best[r["rid"]] = (score, r, s, spans)
@@ -261,27 +264,47 @@ def compare(ds: Dataset) -> dict:
 
 # ------------------------------------------------------------------ 索引行（KWIC）
 def kwic(ds: Dataset, term: str, product: str | None = None, label: str | None = None,
-         width: int = 60, limit: int = 50) -> dict:
+         width: int = 60, limit: int = 50, mode: str = "auto") -> dict:
+    """索引行。
+
+    mode=lemma：按词形还原后的词匹配（"stop work" 能命中 stopped working / stops working，"break" 能命中 broke），
+                与关键性分析的结果一一对应；
+    mode=text： 按原文字面匹配（任意字符串检索）；
+    mode=auto： 能按词形匹配就按词形，否则按字面。
+    """
     term = term.strip()
     if not term:
         raise ValueError("term 不能为空")
-    words = [re.escape(w) for w in term.split()]
-    pat = re.compile(r"\b" + r"\s+".join(words) + r"\w*", re.I)
     df = ds.subset(product)
     if label:
         df = df[df["label"] == label]
-    df = df[df["text"].str.contains(pat)]           # 先向量化筛出包含该词的评论
+
+    key = normalize_term(term) if mode in ("auto", "lemma") else None
+    use_lemma = key is not None and (mode == "lemma" or df["terms"].map(lambda s: key in s).any())
+    if use_lemma:
+        df = df[df["terms"].map(lambda s: key in s)]
+        finder = lambda text: highlight(text, {key})            # noqa: E731
+    else:
+        words = [re.escape(w) for w in term.split()]
+        pat = re.compile(r"\b" + r"\w*\s+".join(words) + r"\w*", re.I)
+        df = df[df["text"].str.contains(pat)]                  # 先向量化筛出包含该词的评论
+        finder = lambda text: [[m.start(), m.end()] for m in pat.finditer(text)]  # noqa: E731
+
     lines, total = [], 0
-    for rid, text, rating, lab, pid in zip(df["rid"], df["text"], df["rating"], df["label"], df["product_id"]):
-        for m in pat.finditer(text):
-            total += 1
-            if len(lines) < limit:
-                lines.append({"left": text[max(0, m.start() - width):m.start()].replace("\n", " "),
-                              "match": m.group(0),
-                              "right": text[m.end():m.end() + width].replace("\n", " "),
-                              "rid": int(rid), "rating": _r(rating, 1), "label": lab, "product_id": pid})
+    for rid, title, text, rating, lab, pid in zip(df["rid"], df["title"], df["text"], df["rating"],
+                                                  df["label"], df["product_id"]):
+        spans = finder(text)
+        total += len(spans)
+        for s, e in spans:
+            if len(lines) >= limit:
+                break
+            lines.append({"left": text[max(0, s - width):s].replace("\n", " "),
+                          "match": text[s:e],
+                          "right": text[e:e + width].replace("\n", " "),
+                          "rid": int(rid), "rating": _r(rating, 1), "label": lab, "product_id": pid,
+                          "product": ds.product_info(pid)["short_name"]})
     by_label = df["label"].value_counts().to_dict()
-    return {"term": term, "total_hits": total, "reviews": int(len(df)),
+    return {"term": term, "mode": "lemma" if use_lemma else "text", "total_hits": total, "reviews": int(len(df)),
             "reviews_by_label": {k: int(v) for k, v in by_label.items()}, "lines": lines}
 
 
