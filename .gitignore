@@ -1,0 +1,22 @@
+# 原始语料（约 1.2GB，从 hf-mirror 下载，见 scripts/README）
+data/raw/
+
+# 用户上传的数据和运行时缓存
+data/uploads/
+data/cache/
+
+# 密钥
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
