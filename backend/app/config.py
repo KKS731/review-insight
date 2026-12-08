@@ -4,7 +4,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parents[2]
+# 便携版（打包成 exe）由启动器把 REVIEW_INSIGHT_HOME 设成 exe 所在目录
+ROOT = Path(os.environ.get("REVIEW_INSIGHT_HOME") or Path(__file__).resolve().parents[2])
 DATA = ROOT / "data"
 SAMPLE_DIR = DATA / "sample"
 MODEL_DIR = DATA / "models"

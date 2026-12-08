@@ -20,7 +20,9 @@
 
 ## 运行
 
-需要 Python 3.10+ 和 Node.js 18+。
+**便携版（Windows，免安装）**：解压 `评论分析_便携版.zip`，双击 `评论分析.exe`，浏览器会自动打开；关掉黑色窗口即退出。
+
+**从源码运行**：需要 Python 3.10+ 和 Node.js 18+。
 
 ```bash
 # 后端依赖
@@ -40,6 +42,14 @@ uvicorn backend.app.main:app --port 8000
 开发前端时另开一个终端运行 `cd frontend && npm run dev`，访问 http://127.0.0.1:5173（接口自动转发到 8000 端口）。
 
 测试：`python -m pytest -q`；界面截图检查：`cd frontend && npm run shot`
+
+打包便携版（需先构建前端并 `pip install pyinstaller`）：
+
+```bash
+python scripts/package.py --out ../评论分析_便携版.zip --extra 测试评论.xlsx
+```
+
+加 `--with-env` 会把本地 `.env` 里的 DeepSeek 密钥一起打进压缩包。
 
 ## 接口
 
@@ -101,6 +111,9 @@ backend/app/
 scripts/
   build_sample.py     从原始语料抽取示例数据
   train_sentiment.py  训练并评估情感模型
+  build_test_file.py  从原始语料导出某类商品的上传测试表格
+  package.py          打包 Windows 便携版
+launcher.py      便携版启动器
 data/
   sample/   示例数据（评论、商品信息、一份已生成的 AI 报告）
   models/   情感模型及评估结果
