@@ -1783,6 +1783,40 @@ img {
   margin-top: 16px;
 }
 
+.modal-sm {
+  width: min(440px, 100%);
+}
+
+.modal-sm > .quiet {
+  font-size: 14px;
+}
+
+.column-list {
+  display: grid;
+  gap: 2px;
+  margin-top: 16px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.column-list button {
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink-2);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.column-list button[aria-checked="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .column-list button:not([aria-checked="true"]):hover { background: var(--paper); }
+}
+
 .drop-hint {
   position: fixed;
   inset: 12px;
@@ -2116,6 +2150,36 @@ img {
 
 .verdict-item .verdict-word {
   font-weight: 600;
+}
+
+.advice-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14.5px;
+  animation: fade-only 300ms ease 250ms both;
+}
+
+.dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: dot 1.2s ease-in-out infinite;
+}
+
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
 }
 
 .caret {

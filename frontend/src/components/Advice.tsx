@@ -1,12 +1,23 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { streamText } from "../api";
 
-type Status = "streaming" | "done" | "error";
+type Status = "waiting" | "streaming" | "done" | "error";
 
-/** 选品建议：DeepSeek 逐段返回 Markdown，边接收边显示。 */
-export function Advice({ dsId, llm, onDone }: { dsId: string; llm: boolean; onDone?: () => void }) {
+/**
+ * 选品建议。现场调用 DeepSeek 时边生成边显示；已经生成过的直接显示缓存，并如实标注生成时间。
+ */
+export function Advice({ dsId, llm, products, aspects, onDone }: {
+  dsId: string;
+  llm: boolean;
+  products: number;
+  aspects: number;
+  onDone?: () => void;
+}) {
   const [text, setText] = useState("");
-  const [status, setStatus] = useState<Status>("streaming");
+  const [status, setStatus] = useState<Status>("waiting");
+  const [source, setSource] = useState<"live" | "cache" | null>(null);
+  const [cachedAt, setCachedAt] = useState("");
+  const [seconds, setSeconds] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const doneRef = useRef(onDone);
@@ -16,11 +27,22 @@ export function Advice({ dsId, llm, onDone }: { dsId: string; llm: boolean; onDo
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
+    const t0 = performance.now();
     setText("");
     setError(null);
-    setStatus("streaming");
-    streamText(`/api/datasets/${dsId}/report${regenerate ? "?regenerate=true" : ""}`, (s) => setText((t) => t + s), ctl.signal)
-      .then(() => { setStatus("done"); doneRef.current?.(); })
+    setSeconds(null);
+    setSource(null);
+    setStatus("waiting");
+    streamText(
+      `/api/datasets/${dsId}/report${regenerate ? "?regenerate=true" : ""}`,
+      (s) => { setStatus("streaming"); setText((t) => t + s); },
+      ctl.signal,
+      (res) => {
+        setSource(res.headers.get("X-Report-Source") === "cache" ? "cache" : "live");
+        setCachedAt(res.headers.get("X-Report-Generated-At") ?? "");
+      },
+    )
+      .then(() => { setSeconds((performance.now() - t0) / 1000); setStatus("done"); doneRef.current?.(); })
       .catch((e: Error) => {
         if (ctl.signal.aborted) return;
         setError(e.message);
@@ -36,12 +58,22 @@ export function Advice({ dsId, llm, onDone }: { dsId: string; llm: boolean; onDo
 
   return (
     <div className={`advice ${status === "streaming" ? "is-streaming" : ""}`}>
+      {status === "waiting" && source !== "cache" && (
+        <p className="advice-wait">
+          <span className="dots" aria-hidden><i /><i /><i /></span>
+          DeepSeek 正在根据 {products} 款商品、{aspects} 个方面的统计结果撰写
+        </p>
+      )}
       {text && <Markdown text={text} />}
-      {status === "streaming" && <span className="caret" aria-hidden />}
+      {status === "streaming" && source === "live" && <span className="caret" aria-hidden />}
       {error && <p className="error">{error}</p>}
       {status === "done" && (
-        <p className="advice-foot">
-          <span>由 DeepSeek 根据本页统计数据撰写</span>
+        <p className="advice-foot tnum">
+          <span>
+            {source === "live"
+              ? `DeepSeek 实时生成，用时 ${seconds?.toFixed(1)} 秒`
+              : `DeepSeek 生成于 ${cachedAt}，以上为保存的结果`}
+          </span>
           {llm && <button type="button" className="btn-text" onClick={() => run(true)}>重新生成</button>}
         </p>
       )}

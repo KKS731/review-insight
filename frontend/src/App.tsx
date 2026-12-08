@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { del, get, invalidate, streamLines, useApi, type DatasetBrief, type DatasetInfo, type Health, type JobEvent } from "./api";
+import { del, get, invalidate, post, streamLines, useApi, type DatasetBrief, type DatasetInfo, type Health, type JobEvent } from "./api";
 import { Header } from "./components/Header";
 import { Intro } from "./components/Intro";
 import { Methods } from "./components/Methods";
 import { Progress, type Step, type StepStatus } from "./components/Progress";
-import { Upload, type UploadJob } from "./components/Upload";
+import { ColumnPicker } from "./components/Upload";
 import { num } from "./format";
 import { ReportPage, reportSteps } from "./ReportPage";
 
@@ -17,18 +17,19 @@ function readHash(): { id: string | null; page: Page } {
   return { id: id || null, page: page === "methods" ? "methods" : "report" };
 }
 
-const UPLOAD_STEPS = (induce: boolean): Step[] => [
+const UPLOAD_STEPS: Step[] = [
   { key: "parse", label: "读取文件", status: "running" },
   { key: "sentiment", label: "判断好评与差评", status: "pending" },
   { key: "aspects", label: "归类评价方面", status: "pending" },
-  ...(induce ? [{ key: "induce", label: "AI 归纳评价方面", status: "pending" as StepStatus }] : []),
 ];
+
+const ACCEPT = ".csv,.tsv,.xlsx,.xls,.json,.jsonl";
 
 export function App() {
   const [route, setRoute] = useState(readHash);
   const [datasets, setDatasets] = useState<DatasetBrief[]>([]);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [dropped, setDropped] = useState<File | null>(null);
+  const [picker, setPicker] = useState<{ file: File; columns: string[] } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const health = useApi<Health>("/api/health");
@@ -92,24 +93,34 @@ export function App() {
     }
   }, [steps, progressOpen]);
 
-  async function startUpload(job: UploadJob) {
-    setUploadOpen(false);
+  /** 选好文件就直接分析：列、词典、名称都由后端自动决定 */
+  async function startUpload(file: File, mapping?: Record<string, string>) {
+    setPicker(null);
     setError(null);
-    setPending(job.name);
-    setProgressTitle(job.name);
-    let list = UPLOAD_STEPS(job.induce);
+    const name = file.name.replace(/\.[^.]+$/, "");
+    setPending(name);
+    setProgressTitle(name);
+    let list = UPLOAD_STEPS;
     setSteps(list);
     setProgressOpen(true);
     location.hash = "";
     window.scrollTo({ top: 0 });
 
     const update = (key: string, status: StepStatus, detail?: string) => {
+      if (!list.some((s) => s.key === key)) list = [...list, { key, label: "AI 归纳评价方面", status: "pending" }];
       list = list.map((s) => (s.key === key ? { ...s, status, detail: detail ?? s.detail } : s));
       setSteps(list);
     };
 
+    const form = new FormData();
+    form.append("file", file);
+    form.append("name", name);
+    form.append("lexicon", "auto");
+    form.append("induce", "auto");
+    if (mapping) form.append("mapping", JSON.stringify(mapping));
+
     try {
-      await streamLines<JobEvent>("/api/datasets/stream", { method: "POST", body: job.form }, async (ev) => {
+      await streamLines<JobEvent>("/api/datasets/stream", { method: "POST", body: form }, async (ev) => {
         if (ev.stage === "parse") {
           update("parse", "done", `${num(ev.rows ?? 0)} 条，${ev.products} 款商品`);
           update("sentiment", "running");
@@ -133,11 +144,27 @@ export function App() {
       });
     } catch (e) {
       setPending(null);
+      const msg = (e as Error).message;
+      // 找不到评论正文那一列：问用户是哪一列，其余照旧自动
+      if (msg.includes("评论正文")) {
+        setProgressOpen(false);
+        try {
+          const fd = new FormData();
+          fd.append("file", file);
+          const pv = await post<{ columns: string[] }>("/api/datasets/preview", fd);
+          if (pv.columns.length) { setPicker({ file, columns: pv.columns }); return; }
+        } catch {
+          /* 读不出列名就按普通错误处理 */
+        }
+      }
       const running = list.find((s) => s.status === "running");
       if (running) update(running.key, "error");
-      setError((e as Error).message);
+      setError(msg);
     }
   }
+
+  const uploadRef = useRef(startUpload);
+  uploadRef.current = startUpload;
 
   // 把文件拖进窗口任意位置即可上传
   useEffect(() => {
@@ -152,7 +179,7 @@ export function App() {
       depth = 0;
       setDragging(false);
       const f = e.dataTransfer?.files[0];
-      if (f) { setDropped(f); setUploadOpen(true); }
+      if (f) uploadRef.current(f);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);
@@ -175,7 +202,7 @@ export function App() {
     if (id === currentId) go(null);
   };
 
-  const openUpload = () => { setDropped(null); setUploadOpen(true); };
+  const openUpload = () => fileInput.current?.click();
 
   return (
     <>
@@ -215,7 +242,15 @@ export function App() {
         )}
       </main>
 
-      <Upload open={uploadOpen} file={dropped} llm={!!health.data?.llm} onClose={() => setUploadOpen(false)} onSubmit={startUpload} />
+      <input ref={fileInput} type="file" accept={ACCEPT} hidden
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) startUpload(f); e.target.value = ""; }} />
+
+      <ColumnPicker
+        file={picker?.file ?? null}
+        columns={picker?.columns ?? []}
+        onPick={(col) => picker && startUpload(picker.file, { text: col })}
+        onClose={() => setPicker(null)}
+      />
 
       <Progress open={progressOpen} title={progressTitle} steps={steps} onClose={() => setProgressOpen(false)} />
 

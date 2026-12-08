@@ -245,8 +245,9 @@ export async function del(url: string): Promise<void> {
   await request(url, { method: "DELETE" });
 }
 
-async function openStream(url: string, init?: RequestInit) {
+async function openStream(url: string, init?: RequestInit, onOpen?: (res: Response) => void) {
   const res = await fetch(url, init);
+  if (res.ok) onOpen?.(res);
   if (!res.ok || !res.body) {
     let msg = `请求失败（${res.status}）`;
     try {
@@ -261,8 +262,9 @@ async function openStream(url: string, init?: RequestInit) {
 }
 
 /** 逐段读取文本流（选品建议） */
-export async function streamText(url: string, onChunk: (s: string) => void, signal?: AbortSignal) {
-  const reader = await openStream(url, { signal });
+export async function streamText(url: string, onChunk: (s: string) => void, signal?: AbortSignal,
+  onOpen?: (res: Response) => void) {
+  const reader = await openStream(url, { signal }, onOpen);
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;

@@ -78,25 +78,33 @@ def _cache_path(ds: Dataset, payload: dict):
     return CACHE_DIR / f"report_{ds.id}_{h}.md"
 
 
-def cached_report(ds: Dataset) -> str | None:
+def cached_file(ds: Dataset):
+    """已生成过的建议所在文件；示例数据集自带一份，没有 API Key 也能展示。"""
     path = _cache_path(ds, _payload(ds))
     if path.exists():
-        return path.read_text(encoding="utf8")
-    # 示例数据集自带一份已生成的建议，没有 API Key 也能展示
+        return path
     bundled = SAMPLE_DIR / "ice_makers.report.md"
     if ds.kind == "sample" and bundled.exists():
-        return bundled.read_text(encoding="utf8")
+        return bundled
     return None
 
 
+def cached_report(ds: Dataset) -> str | None:
+    path = cached_file(ds)
+    return path.read_text(encoding="utf8") if path else None
+
+
+def cached_time(ds: Dataset) -> str | None:
+    path = cached_file(ds)
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(path.stat().st_mtime)) if path else None
+
+
 def stream_report(ds: Dataset, regenerate: bool = False):
-    """逐段返回选品建议。已有缓存时按原样分段送出；否则调用 DeepSeek 流式生成并缓存。"""
+    """返回选品建议。有缓存时一次性返回缓存内容；否则调用 DeepSeek，边生成边返回并缓存。"""
     if not regenerate:
         text = cached_report(ds)
         if text is not None:
-            for i in range(0, len(text), 6):
-                yield text[i:i + 6]
-                time.sleep(0.012)
+            yield text
             return
     if not llm.available():
         raise llm.LLMUnavailable("未配置 DeepSeek API Key，无法生成选品建议")

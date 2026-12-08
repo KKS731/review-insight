@@ -107,6 +107,14 @@ def dataset_info(ds_id: str):
     return _ds(ds_id).info()
 
 
+def _suggest_lexicon(reviews) -> str:
+    """按内容选方面词典：三成以上评论提到 ice 就用制冰机词典，否则用通用词典。"""
+    if not len(reviews):
+        return "generic"
+    ice_share = reviews["text"].str.contains(r"\bice\b", case=False, regex=True).mean()
+    return "ice_maker" if ice_share >= 0.3 else "generic"
+
+
 async def _parse_upload(file: UploadFile, mapping: str, lexicon: str):
     raw = await file.read()
     if len(raw) > MAX_UPLOAD_MB * 1024 * 1024:
@@ -117,7 +125,7 @@ async def _parse_upload(file: UploadFile, mapping: str, lexicon: str):
         if len(table) > MAX_UPLOAD_ROWS:
             raise UploadError(f"最多 {MAX_UPLOAD_ROWS:,} 条评论")
         reviews, used, notes = normalize(table, manual)
-        lex = load_lexicon(lexicon)
+        lex = load_lexicon(_suggest_lexicon(reviews) if lexicon == "auto" else lexicon)
     except json.JSONDecodeError:
         raise HTTPException(400, "mapping 不是合法的 JSON")
     except FileNotFoundError:
@@ -138,9 +146,11 @@ async def upload(file: UploadFile = File(...), name: str = Form(""), lexicon: st
 
 @app.post("/api/datasets/stream", tags=["数据集"],
           summary="上传并分析，逐行返回处理进度（NDJSON），最后一行包含数据集信息")
-async def upload_stream(file: UploadFile = File(...), name: str = Form(""), lexicon: str = Form("generic"),
-                        mapping: str = Form(""), induce: bool = Form(False)):
+async def upload_stream(file: UploadFile = File(...), name: str = Form(""), lexicon: str = Form("auto"),
+                        mapping: str = Form(""),
+                        induce: str = Form("auto", description="auto：用通用词典且配置了 DeepSeek 时自动归纳评价方面")):
     reviews, used, notes, lex = await _parse_upload(file, mapping, lexicon)
+    induce = lex.name == "generic" if induce == "auto" else induce.lower() == "true"
     q: queue.Queue = queue.Queue()
 
     def emit(stage, status, **info):
@@ -180,14 +190,16 @@ async def upload_preview(file: UploadFile = File(...), mapping: str = Form("")):
     raw = await file.read()
     try:
         table = read_table(file.filename or "upload.csv", raw)
-        reviews, used, notes = normalize(table, json.loads(mapping) if mapping.strip() else None)
     except (UploadError, ValueError) as e:
         raise HTTPException(400, str(e))
+    try:
+        reviews, used, notes = normalize(table, json.loads(mapping) if mapping.strip() else None)
+    except (UploadError, ValueError) as e:
+        # 识别不了时也返回列名，前端据此让用户指出评论所在的列
+        return {"columns": [str(c) for c in table.columns], "rows": len(table), "error": str(e)}
     head = reviews.head(5).copy()
     head["date"] = head["date"].astype(str)
-    # 按内容推荐方面词典：三成以上评论提到 ice 就用制冰机词典
-    ice_share = reviews["text"].str.contains(r"\bice\b", case=False, regex=True).mean() if len(reviews) else 0
-    suggested = "ice_maker" if ice_share >= 0.3 else "generic"
+    suggested = _suggest_lexicon(reviews)
     return {"columns": [str(c) for c in table.columns], "rows": len(table), "mapping": used, "notes": notes,
             "suggested_lexicon": suggested,
             "preview": json.loads(head.to_json(orient="records", force_ascii=False))}
@@ -287,10 +299,16 @@ def review_detail(ds_id: str, rid: int):
          summary="选品建议（Markdown，逐段流式返回；已生成过的直接返回缓存）")
 def stream_report(ds_id: str, regenerate: bool = False):
     ds = _ds(ds_id)
-    if (regenerate or report.cached_report(ds) is None) and not llm.available():
+    cached_at = None if regenerate else report.cached_time(ds)
+    if cached_at is None and not llm.available():
         raise HTTPException(503, "未配置 DeepSeek API Key，无法生成选品建议")
+    # 告诉前端这次是读缓存还是现场调用 DeepSeek，界面如实标注
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no",
+               "X-Report-Source": "cache" if cached_at else "live",
+               "X-Report-Generated-At": cached_at or "",
+               "Access-Control-Expose-Headers": "X-Report-Source, X-Report-Generated-At"}
     return StreamingResponse(report.stream_report(ds, regenerate), media_type="text/plain; charset=utf-8",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+                             headers=headers)
 
 
 # ------------------------------------------------------------------ 前端（之后放在 frontend/dist）

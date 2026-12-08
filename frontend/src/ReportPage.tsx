@@ -157,7 +157,8 @@ export function ReportPage({ ds, llm, onStep }: {
       {shown("advice") && (
         <section id="advice" className="section reveal">
           <div className="section-head"><h2>选品建议</h2></div>
-          <Advice dsId={ds.id} llm={llm} onDone={() => markReady("advice")} />
+          <Advice dsId={ds.id} llm={llm} products={ds.products.length} aspects={ds.lexicon.aspects.length}
+            onDone={() => markReady("advice")} />
         </section>
       )}
 
