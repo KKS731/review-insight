@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { qs, useApi, type Keyness, type KeyTerm, type Kwic, type Label } from "../api";
+import { qs, useApi, useOnce, type Keyness, type KeyTerm, type Kwic, type Label } from "../api";
 import { num, pct } from "../format";
 import { Stars } from "./Marked";
 
 const TOP = 14;
 
-export function Words({ dsId, product }: { dsId: string; product: string | null }) {
+export function Words({ dsId, product, onReady }: { dsId: string; product: string | null; onReady?: () => void }) {
   const base = `/api/datasets/${dsId}/keyness`;
   const neg = useApi<Keyness>(`${base}${qs({ product, target: "neg", reference: "pos", top: TOP })}`);
   const pos = useApi<Keyness>(`${base}${qs({ product, target: "pos", reference: "neg", top: TOP })}`);
+  useOnce(!!(neg.data && pos.data), onReady);
   const [pick, setPick] = useState<{ term: string; tone: Label } | null>(null);
 
   // 换商品后默认选中差评第一个词

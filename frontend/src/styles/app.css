@@ -547,9 +547,17 @@ img {
 }
 
 .intro-sample {
-  margin-top: 72px;
-  color: var(--muted);
-  font-size: 13.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin-top: 28px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.intro-sample .quiet {
+  font-size: 13px;
 }
 
 /* ---------- 概况 ---------- */
@@ -1913,6 +1921,224 @@ img {
   min-height: 240px;
 }
 
+/* ---------- 逐块生成 ---------- */
+
+.reveal {
+  animation: reveal 480ms var(--ease-out) both;
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+.progress {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 35;
+  width: 288px;
+  padding: 16px 18px 14px;
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px rgb(19 32 46 / 0.06), 0 16px 40px -12px rgb(19 32 46 / 0.22);
+}
+
+.progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.progress-head p {
+  overflow: hidden;
+  font-weight: 600;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-head .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.progress ol {
+  display: grid;
+  gap: 2px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  font-size: 13.5px;
+  color: var(--faint);
+  transition: color 200ms ease;
+}
+
+.step.is-running,
+.step.is-done {
+  color: var(--ink-2);
+}
+
+.step.is-error {
+  color: var(--neg-ink);
+}
+
+.step-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.step.is-done .step-mark {
+  background: var(--pos);
+  box-shadow: none;
+  color: #fff;
+}
+
+.step.is-done .step-mark svg,
+.step.is-error .step-mark svg,
+.step.is-skipped .step-mark svg {
+  animation: pop 220ms var(--ease-out) both;
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.6); }
+}
+
+.step.is-error .step-mark {
+  background: var(--neg);
+  box-shadow: none;
+  color: #fff;
+}
+
+.step.is-skipped .step-mark {
+  color: var(--muted);
+}
+
+.step.is-running .step-mark {
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+}
+
+.step.is-running .step-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  border-top-color: var(--accent);
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.step-detail {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* 选品建议：流式 Markdown */
+
+.advice {
+  max-width: 820px;
+}
+
+.md-h1 {
+  font-size: 24px;
+  line-height: 1.45;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.md-p {
+  margin-top: 14px;
+  color: var(--ink-2);
+  font-size: 15.5px;
+  line-height: 1.75;
+}
+
+.md-h2 {
+  margin: 40px 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.md ul {
+  display: grid;
+  gap: 12px;
+}
+
+.md li {
+  position: relative;
+  padding-left: 16px;
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+
+.md li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.78em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.md li b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.verdict-item {
+  display: grid;
+  grid-template-columns: 150px 64px minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 4px 0 4px 0 !important;
+}
+
+.verdict-item::before {
+  display: none;
+}
+
+.verdict-item .verdict-word {
+  font-weight: 600;
+}
+
+.caret {
+  display: inline-block;
+  width: 8px;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: blink 1s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to { visibility: hidden; }
+}
+
+.btn-lg {
+  height: 44px;
+  padding: 0 22px;
+  font-size: 15.5px;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 1180px) {
@@ -1957,6 +2183,9 @@ img {
   .stats dd { font-size: 22px; }
   .hero-head h1 { font-size: 24px; }
   .intro { padding-top: 48px; }
+  .progress { left: 12px; right: 12px; bottom: 12px; width: auto; }
+  .verdict-item { grid-template-columns: auto auto; justify-content: start; }
+  .verdict-item > span:last-child { grid-column: 1 / -1; }
   .intro h1 { font-size: 28px; }
   .product-bar { margin: 0 -20px; padding: 0 20px; }
   .topnav { display: none; }
@@ -1983,6 +2212,7 @@ img {
 @media (prefers-reduced-motion: reduce) {
   .competitor,
   .quote,
+  .reveal,
   .fade-swap {
     animation: fade-only 200ms ease both;
   }

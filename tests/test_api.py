@@ -159,6 +159,30 @@ def test_upload_manual_mapping_and_errors(client, cleanup):
     assert r.status_code == 400
 
 
+def test_upload_stream_progress(client, cleanup):
+    events = []
+    with client.stream("POST", "/api/datasets/stream",
+                       files={"file": ("reviews.csv", AMAZON_CSV.encode(), "text/csv")},
+                       data={"lexicon": "ice_maker"}) as r:
+        assert r.status_code == 200
+        for line in r.iter_lines():
+            if line:
+                events.append(json.loads(line))
+    stages = [(e["stage"], e["status"]) for e in events]
+    assert stages[0] == ("parse", "done") and stages[-1][0] == "done"
+    assert ("sentiment", "done") in stages and ("aspects", "done") in stages
+    info = events[-1]["dataset"]
+    cleanup.append(info["id"])
+    assert info["reviews"] == 4
+
+
+def test_report_stream_uses_bundled_text(client):
+    with client.stream("GET", f"/api/datasets/{DS}/report") as r:
+        assert r.status_code == 200
+        text = "".join(r.iter_text())
+    assert text.startswith("# ") and "## 各款结论" in text
+
+
 def test_preview(client):
     r = client.post("/api/datasets/preview", files={"file": ("reviews.csv", AMAZON_CSV.encode(), "text/csv")})
     assert r.status_code == 200

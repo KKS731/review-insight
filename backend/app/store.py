@@ -81,8 +81,16 @@ def short_name(p: dict) -> str:
     return " ".join(head.split()[:4]) or str(p.get("id"))
 
 
-def enrich(reviews: pd.DataFrame, lexicon: Lexicon) -> pd.DataFrame:
-    """补充分析用的列：模型情感概率、好评/差评标签、实词集合、命中的方面。"""
+def _noop(*_args, **_kwargs):
+    pass
+
+
+def enrich(reviews: pd.DataFrame, lexicon: Lexicon, progress=_noop) -> pd.DataFrame:
+    """补充分析用的列：模型情感概率、好评/差评标签、实词集合、命中的方面。
+
+    progress(stage, status, **info) 用于向前端汇报进度：stage 为 sentiment / aspects。
+    """
+    progress("sentiment", "start", rows=len(reviews))
     df = reviews.copy()
     df["rating"] = pd.to_numeric(df["rating"], errors="coerce")
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
@@ -98,10 +106,16 @@ def enrich(reviews: pd.DataFrame, lexicon: Lexicon) -> pd.DataFrame:
     df["label"] = np.where(has_r, df["rating"].map(lambda r: sentiment.label_from_rating(r) if pd.notna(r) else ""),
                            df["p_pos"].map(lambda p: sentiment.label_from_proba(p) if pd.notna(p) else "neu"))
     df["label_source"] = np.where(has_r, "rating", "model")
+    counts = df["label"].value_counts()
+    progress("sentiment", "done", pos=int(counts.get("pos", 0)), neg=int(counts.get("neg", 0)),
+             neu=int(counts.get("neu", 0)), source="rating" if has_r.all() else "model" if not has_r.any() else "mixed")
+    progress("aspects", "start", aspects=len(lexicon.aspects))
     df["terms"] = [content_terms(f"{t}. {x}") for t, x in zip(df["title"], df["text"])]
     df["aspects"] = [lexicon.match(t) for t in df["terms"]]
     df = df.reset_index(drop=True)
     df["rid"] = np.arange(len(df))
+    progress("aspects", "done", aspects=len(lexicon.aspects),
+             matched=int(df["aspects"].map(bool).sum()))
     return df
 
 
@@ -148,11 +162,11 @@ class Registry:
         reviews.to_pickle(cache)
         return reviews
 
-    def _load_upload(self, d):
+    def _load_upload(self, d, progress=_noop):
         meta = json.loads((d / "meta.json").read_text(encoding="utf8"))
         reviews = pd.read_pickle(d / "reviews.pkl")
         lex = Lexicon.from_dict(meta["lexicon"])
-        ds = Dataset(id=meta["id"], name=meta["name"], kind="upload", reviews=enrich(reviews, lex),
+        ds = Dataset(id=meta["id"], name=meta["name"], kind="upload", reviews=enrich(reviews, lex, progress),
                      products=meta.get("products", {}), lexicon=lex, created_at=meta["created_at"],
                      source=meta.get("source", ""), mapping=meta.get("mapping", {}), notes=meta.get("notes", []))
         self._items[ds.id] = ds
@@ -167,7 +181,7 @@ class Registry:
         return self._items[ds_id]
 
     def add_upload(self, name: str, reviews: pd.DataFrame, lexicon: Lexicon, source: str, mapping: dict,
-                   notes: list) -> Dataset:
+                   notes: list, progress=_noop) -> Dataset:
         ds_id = uuid.uuid4().hex[:10]
         d = UPLOAD_DIR / ds_id
         d.mkdir(parents=True, exist_ok=True)
@@ -177,7 +191,7 @@ class Registry:
                 "products": {}}
         (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf8")
         with self._lock:
-            self._load_upload(d)
+            self._load_upload(d, progress)
         return self._items[ds_id]
 
     def set_lexicon(self, ds_id: str, lexicon: Lexicon) -> Dataset:

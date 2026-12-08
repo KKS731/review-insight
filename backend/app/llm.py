@@ -32,3 +32,18 @@ def chat_json(prompt: str, system: str = "You are a helpful assistant.", tempera
         response_format={"type": "json_object"},
     )
     return json.loads(resp.choices[0].message.content)
+
+
+def chat_stream(prompt: str, system: str = "You are a helpful assistant.", temperature: float = 0.4,
+                max_tokens: int = 3000):
+    """流式调用：模型每生成一小段文字就 yield 一次。"""
+    stream = _client().chat.completions.create(
+        model=config.DEEPSEEK_MODEL,
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+        temperature=temperature,
+        max_tokens=max_tokens,
+        stream=True,
+    )
+    for chunk in stream:
+        if chunk.choices and chunk.choices[0].delta.content:
+            yield chunk.choices[0].delta.content

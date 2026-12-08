@@ -1,120 +1,95 @@
-import { useEffect, useState } from "react";
-import { get, invalidate, post, type Product, type ReportDoc } from "../api";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { streamText } from "../api";
 
-const VERDICT_TONE: Record<string, string> = { 推荐: "pos", 谨慎: "warn", 不推荐: "neg" };
+type Status = "streaming" | "done" | "error";
 
-export function Advice({ dsId, products, llm }: { dsId: string; products: Product[]; llm: boolean }) {
-  const [doc, setDoc] = useState<ReportDoc | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [busy, setBusy] = useState(false);
+/** 选品建议：DeepSeek 逐段返回 Markdown，边接收边显示。 */
+export function Advice({ dsId, llm, onDone }: { dsId: string; llm: boolean; onDone?: () => void }) {
+  const [text, setText] = useState("");
+  const [status, setStatus] = useState<Status>("streaming");
   const [error, setError] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
 
-  useEffect(() => {
-    setLoaded(false);
-    setDoc(null);
-    get<{ llm: boolean; cached: ReportDoc | null }>(`/api/datasets/${dsId}/report`).then(
-      (r) => { setDoc(r.cached); setLoaded(true); },
-      (e: Error) => { setError(e.message); setLoaded(true); },
-    );
+  const run = useCallback((regenerate: boolean) => {
+    abort.current?.abort();
+    const ctl = new AbortController();
+    abort.current = ctl;
+    setText("");
+    setError(null);
+    setStatus("streaming");
+    streamText(`/api/datasets/${dsId}/report${regenerate ? "?regenerate=true" : ""}`, (s) => setText((t) => t + s), ctl.signal)
+      .then(() => { setStatus("done"); doneRef.current?.(); })
+      .catch((e: Error) => {
+        if (ctl.signal.aborted) return;
+        setError(e.message);
+        setStatus("error");
+        doneRef.current?.();
+      });
   }, [dsId]);
 
-  const generate = async (regenerate: boolean) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await post<ReportDoc>(`/api/datasets/${dsId}/report${regenerate ? "?regenerate=true" : ""}`);
-      invalidate(`/api/datasets/${dsId}/report`);
-      setDoc(r);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  useEffect(() => {
+    run(false);
+    return () => abort.current?.abort();
+  }, [run]);
 
-  const name = (id: string) => products.find((p) => p.id === id)?.short_name ?? id;
-
-  if (!loaded) return <div className="advice" aria-busy />;
-
-  if (!doc) {
-    return (
-      <div className="advice advice-empty">
-        {llm ? (
-          <>
-            <p>基于本页统计数据生成选品分析，约需 10 秒。</p>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => generate(false)}>
-              {busy ? "生成中" : "生成"}
-            </button>
-          </>
-        ) : (
-          <p>未配置 DeepSeek API Key。在 .env 中填写后重启服务。</p>
-        )}
-        {busy && <span className="progress-line" aria-hidden />}
-        {error && <p className="error">{error}</p>}
-      </div>
-    );
-  }
-
-  const r = doc.report;
   return (
-    <div className={`advice ${busy ? "is-busy" : ""}`}>
-      {busy && <span className="progress-line" aria-hidden />}
-      <p className="advice-headline">{r.headline}</p>
-      <p className="advice-lede">{r.market_overview}</p>
-
-      <div className="verdicts" role="table" aria-label="各款结论">
-        {r.products.map((p) => (
-          <div className="verdict" role="row" key={p.id}>
-            <div className="verdict-name" role="rowheader">
-              <span>{name(p.id)}</span>
-              <span className={`verdict-word tone-${VERDICT_TONE[p.verdict] ?? "warn"}`}>{p.verdict}</span>
-            </div>
-            <p className="verdict-summary" role="cell">{p.summary}</p>
-            <ul className="verdict-list plus" role="cell" aria-label="优势">
-              {p.strengths.map((s) => <li key={s}>{s}</li>)}
-            </ul>
-            <ul className="verdict-list minus" role="cell" aria-label="短板">
-              {p.weaknesses.map((s) => <li key={s}>{s}</li>)}
-            </ul>
-          </div>
-        ))}
-      </div>
-
-      <h3 className="advice-h">共同痛点</h3>
-      <ol className="opportunities">
-        {r.opportunities.map((o) => (
-          <li key={o.title}>
-            <h4>{o.title}</h4>
-            <p className="evidence">{o.evidence}</p>
-            <p>{o.suggestion}</p>
-          </li>
-        ))}
-      </ol>
-
-      <div className="advice-cols">
-        <div>
-          <h3 className="advice-h">选品建议</h3>
-          <ul>{r.selection_advice.map((s) => <li key={s}>{s}</li>)}</ul>
-        </div>
-        <div>
-          <h3 className="advice-h">Listing 卖点</h3>
-          <ul>{r.listing_tips.map((s) => <li key={s}>{s}</li>)}</ul>
-        </div>
-        <div>
-          <h3 className="advice-h">风险</h3>
-          <ul>{r.risks.map((s) => <li key={s}>{s}</li>)}</ul>
-        </div>
-      </div>
-
-      <p className="advice-foot">
-        <span className="tnum">DeepSeek 生成于 {doc.generated_at}</span>
-        {llm && (
-          <button type="button" className="btn-text" disabled={busy} onClick={() => generate(true)}>
-            {busy ? "生成中" : "重新生成"}
-          </button>
-        )}
-      </p>
+    <div className={`advice ${status === "streaming" ? "is-streaming" : ""}`}>
+      {text && <Markdown text={text} />}
+      {status === "streaming" && <span className="caret" aria-hidden />}
       {error && <p className="error">{error}</p>}
+      {status === "done" && (
+        <p className="advice-foot">
+          <span>由 DeepSeek 根据本页统计数据撰写</span>
+          {llm && <button type="button" className="btn-text" onClick={() => run(true)}>重新生成</button>}
+        </p>
+      )}
     </div>
   );
+}
+
+// ---------------------------------------------------------------- 简易 Markdown
+
+const VERDICT = /^\*\*(.+?)\*\*\s*(不推荐|谨慎|推荐)[：:]\s*/;
+const TONE: Record<string, string> = { 推荐: "pos", 谨慎: "warn", 不推荐: "neg" };
+
+function inline(s: string): ReactNode[] {
+  return s.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4
+      ? <b key={i}>{part.slice(2, -2)}</b>
+      : <Fragment key={i}>{part.replace(/\*\*/g, "")}</Fragment>,
+  );
+}
+
+function Item({ text }: { text: string }) {
+  const m = text.match(VERDICT);
+  if (!m) return <li>{inline(text)}</li>;
+  return (
+    <li className="verdict-item">
+      <b>{m[1]}</b>
+      <span className={`verdict-word tone-${TONE[m[2]]}`}>{m[2]}</span>
+      <span>{inline(text.slice(m[0].length))}</span>
+    </li>
+  );
+}
+
+function Markdown({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length) blocks.push(<ul key={`ul${blocks.length}`}>{list.map((t, i) => <Item key={i} text={t} />)}</ul>);
+    list = [];
+  };
+  text.split("\n").forEach((raw) => {
+    const line = raw.trim();
+    if (line.startsWith("- ")) { list.push(line.slice(2)); return; }
+    flush();
+    if (!line || line.startsWith("```")) return;
+    if (line.startsWith("## ")) blocks.push(<h3 key={blocks.length} className="md-h2">{inline(line.slice(3))}</h3>);
+    else if (line.startsWith("# ")) blocks.push(<p key={blocks.length} className="md-h1">{inline(line.slice(2))}</p>);
+    else blocks.push(<p key={blocks.length} className="md-p">{inline(line.replace(/^概况[：:]\s*/, ""))}</p>);
+  });
+  flush();
+  return <div className="md">{blocks}</div>;
 }

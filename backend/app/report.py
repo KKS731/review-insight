@@ -1,32 +1,38 @@
-"""DeepSeek 生成的选品报告，以及针对上传数据自动归纳方面词典。
+"""DeepSeek 生成的选品建议（流式输出），以及针对上传数据自动归纳方面词典。
 
 做法：统计部分全部由本地程序完成（情感、方面、关键性），只把汇总后的数字和少量代表性原句交给大模型，
 让它负责「解读和写结论」。这样既省 token，结论也有数据可查。
-报告缓存在 data/cache/，同一数据集不重复生成。
+建议以 Markdown 文本逐段返回，生成完缓存在 data/cache/，同一数据集不重复调用。
 """
-import datetime as dt
 import hashlib
 import json
+import time
 
 from . import analysis, llm
 from .aspects import Lexicon, normalize_term
 from .config import CACHE_DIR, SAMPLE_DIR
 from .store import Dataset
 
-REPORT_SCHEMA = """{
-  "headline": "一句话结论，25 字以内",
-  "market_overview": "买家最在意什么、最常抱怨什么，2 句",
-  "products": [
-    {"id": "商品 id", "verdict": "推荐 | 谨慎 | 不推荐", "strengths": ["优势，每条 20 字以内"],
-     "weaknesses": ["短板，每条 20 字以内"], "summary": "一句话，25 字以内"}
-  ],
-  "opportunities": [
-    {"title": "多款商品共有的问题，10 字以内", "evidence": "数据依据，一句", "suggestion": "怎么改，一句"}
-  ],
-  "selection_advice": ["选品建议，3-4 条，每条 30 字以内"],
-  "listing_tips": ["Listing 可以强调的卖点，3 条，每条 25 字以内"],
-  "risks": ["风险，2-3 条，每条 30 字以内"]
-}"""
+REPORT_FORMAT = """按下面的 Markdown 结构输出，不要输出其他内容，不要用代码块：
+# 一句话结论，25 字以内
+概况：买家最在意什么、最常抱怨什么，2 句。
+
+## 各款结论
+- **品牌名** 推荐：一句话判断。优势：……；短板：……
+（每款一条；「推荐」处三选一：推荐、谨慎、不推荐）
+
+## 多款共有的问题
+- **问题名称**：数据依据。改进建议。
+（2 到 3 条）
+
+## 选品建议
+- 3 到 4 条，每条 30 字以内
+
+## Listing 卖点
+- 3 条，每条 25 字以内
+
+## 风险
+- 2 到 3 条，每条 30 字以内"""
 
 STYLE = """写作要求：
 - 像分析师写给老板的内部备忘录：平实、具体、短句，直接给判断。
@@ -69,40 +75,43 @@ def _payload(ds: Dataset) -> dict:
 
 def _cache_path(ds: Dataset, payload: dict):
     h = hashlib.sha1(json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()[:12]
-    return CACHE_DIR / f"report_{ds.id}_{h}.json"
+    return CACHE_DIR / f"report_{ds.id}_{h}.md"
 
 
-def get_report(ds: Dataset, regenerate: bool = False) -> dict:
-    payload = _payload(ds)
-    path = _cache_path(ds, payload)
-    if not regenerate:
-        cached = cached_report(ds)
-        if cached:
-            return cached
-    if not llm.available():
-        raise llm.LLMUnavailable("未配置 DeepSeek API Key，无法生成 AI 报告")
-    prompt = (
-        "下面是亚马逊同类竞品的买家评论统计结果，数字已由程序算好。请据此写一份中文选品分析。\n"
-        f"{STYLE}\n\n严格按这个 JSON 结构输出：\n{REPORT_SCHEMA}\n\n数据：\n"
-        + json.dumps(payload, ensure_ascii=False)
-    )
-    out = llm.chat_json(prompt, system="你是跨境电商选品分析师，只输出 JSON。", temperature=0.4)
-    report = {"generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "model": "DeepSeek",
-              "report": out}
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8")
-    return report
-
-
-def cached_report(ds: Dataset) -> dict | None:
+def cached_report(ds: Dataset) -> str | None:
     path = _cache_path(ds, _payload(ds))
     if path.exists():
-        return json.loads(path.read_text(encoding="utf8"))
-    # 示例数据集自带一份已生成的报告，没有 API Key 也能展示
-    bundled = SAMPLE_DIR / "ice_makers.report.json"
+        return path.read_text(encoding="utf8")
+    # 示例数据集自带一份已生成的建议，没有 API Key 也能展示
+    bundled = SAMPLE_DIR / "ice_makers.report.md"
     if ds.kind == "sample" and bundled.exists():
-        return {**json.loads(bundled.read_text(encoding="utf8")), "bundled": True}
+        return bundled.read_text(encoding="utf8")
     return None
+
+
+def stream_report(ds: Dataset, regenerate: bool = False):
+    """逐段返回选品建议。已有缓存时按原样分段送出；否则调用 DeepSeek 流式生成并缓存。"""
+    if not regenerate:
+        text = cached_report(ds)
+        if text is not None:
+            for i in range(0, len(text), 6):
+                yield text[i:i + 6]
+                time.sleep(0.012)
+            return
+    if not llm.available():
+        raise llm.LLMUnavailable("未配置 DeepSeek API Key，无法生成选品建议")
+    payload = _payload(ds)
+    prompt = (
+        "下面是亚马逊同类竞品的买家评论统计结果，数字已由程序算好。请据此写一份中文选品分析。\n"
+        f"{STYLE}\n\n{REPORT_FORMAT}\n\n数据：\n"
+        + json.dumps(payload, ensure_ascii=False)
+    )
+    parts = []
+    for piece in llm.chat_stream(prompt, system="你是跨境电商选品分析师。", temperature=0.4):
+        parts.append(piece)
+        yield piece
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    _cache_path(ds, payload).write_text("".join(parts).strip() + "\n", encoding="utf8")
 
 
 def induce_lexicon(ds: Dataset) -> Lexicon:

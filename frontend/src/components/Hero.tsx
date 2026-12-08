@@ -24,6 +24,7 @@ export function Hero({ ds, product, overview, aspects }: {
           {product && <span className="hero-title" title={product.title}>{product.title}</span>}
           {overview.date_range && <span>{ym(overview.date_range[0])} – {ym(overview.date_range[1])}</span>}
           <span>{overview.label_source === "rating" ? "按星级区分好评与差评" : "好评与差评由模型判断"}</span>
+          {overview.rating_text_mismatch > 0 && <span>{num(overview.rating_text_mismatch)} 条星级与内容矛盾</span>}
         </p>
       </div>
 
@@ -50,12 +51,6 @@ export function Hero({ ds, product, overview, aspects }: {
                 {top.name.split(" / ")[0]}
                 <small className="tnum">{per100(top.complaint_rate)}%</small>
               </dd>
-            </div>
-          )}
-          {overview.rating_text_mismatch > 0 && (
-            <div>
-              <dt>星级与内容矛盾</dt>
-              <dd className="tnum">{num(overview.rating_text_mismatch)}</dd>
             </div>
           )}
         </dl>

@@ -1,7 +1,7 @@
 import { scaleLinear, scaleUtc } from "d3-scale";
 import { line as d3line } from "d3-shape";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { get, qs, type AspectDef, type Product, type Trend, type TrendPoint } from "../api";
+import { get, qs, useOnce, type AspectDef, type Product, type Trend, type TrendPoint } from "../api";
 import { pct } from "../format";
 
 type Metric = "rating" | "neg" | `aspect:${string}`;
@@ -9,16 +9,18 @@ const MIN_REVIEWS = 15;            // 评论太少的季度不画，避免一两
 const H = 320;
 const M = { top: 16, right: 112, bottom: 28, left: 44 };
 
-export function TrendChart({ title, dsId, products, aspects, selected, hasRating }: {
+export function TrendChart({ title, dsId, products, aspects, selected, hasRating, onReady }: {
   title: string;
   dsId: string;
   products: Product[];
   aspects: AspectDef[];
   selected: string | null;
   hasRating: boolean;
+  onReady?: () => void;
 }) {
   const [metric, setMetric] = useState<Metric>(hasRating ? "rating" : "neg");
   const [series, setSeries] = useState<Record<string, TrendPoint[]> | null>(null);
+  useOnce(series !== null, onReady);
   const [hover, setHover] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [width, setWidth] = useState(900);

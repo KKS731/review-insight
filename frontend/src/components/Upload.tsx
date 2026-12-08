@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { FileSpreadsheet, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { post, type DatasetInfo } from "../api";
+import { post } from "../api";
 import { num } from "../format";
 
 interface Preview {
@@ -24,12 +24,18 @@ const FIELDS: { key: string; name: string; required?: boolean }[] = [
 
 const ACCEPT = ".csv,.tsv,.xlsx,.xls,.json,.jsonl";
 
-export function Upload({ open, file: dropped, llm, onClose, onDone }: {
+export interface UploadJob {
+  form: FormData;
+  name: string;
+  induce: boolean;
+}
+
+export function Upload({ open, file: dropped, llm, onClose, onSubmit }: {
   open: boolean;
   file: File | null;
   llm: boolean;
   onClose: () => void;
-  onDone: (ds: DatasetInfo) => void;
+  onSubmit: (job: UploadJob) => void;
 }) {
   const reduce = useReducedMotion();
   const input = useRef<HTMLInputElement>(null);
@@ -76,31 +82,15 @@ export function Upload({ open, file: dropped, llm, onClose, onDone }: {
     }
   }
 
-  async function submit() {
+  function submit() {
     if (!file) return;
-    setError(null);
-    setBusy("正在分析");
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("name", name);
-      fd.append("lexicon", lexicon);
-      fd.append("mapping", JSON.stringify(mapping));
-      let ds = await post<DatasetInfo>("/api/datasets", fd);
-      if (lexicon === "generic" && induce && llm) {
-        setBusy("正在归纳评价方面");
-        try {
-          await post(`/api/datasets/${ds.id}/aspects/induce`);
-          ds = await (await fetch(`/api/datasets/${ds.id}`)).json();
-        } catch {
-          /* 归纳失败时沿用通用词典，不影响结果 */
-        }
-      }
-      onDone(ds);
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(null);
-    }
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("name", name);
+    fd.append("lexicon", lexicon);
+    fd.append("mapping", JSON.stringify(mapping));
+    fd.append("induce", String(lexicon === "generic" && induce && llm));
+    onSubmit({ form: fd, name: name || file.name, induce: lexicon === "generic" && induce && llm });
   }
 
   const missingText = preview && !mapping.text;

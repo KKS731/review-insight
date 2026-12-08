@@ -174,21 +174,19 @@ export interface Trend {
   points: TrendPoint[];
 }
 
-export interface ReportBody {
-  headline: string;
-  market_overview: string;
-  products: { id: string; verdict: string; strengths: string[]; weaknesses: string[]; summary: string }[];
-  opportunities: { title: string; evidence: string; suggestion: string }[];
-  selection_advice: string[];
-  listing_tips: string[];
-  risks: string[];
-}
-
-export interface ReportDoc {
-  generated_at: string;
-  model: string;
-  report: ReportBody;
-  bundled?: boolean;
+/** 上传处理过程中后端逐行返回的进度 */
+export interface JobEvent {
+  stage: "parse" | "sentiment" | "aspects" | "induce" | "done" | "error";
+  status: "start" | "done" | "skipped" | "error";
+  rows?: number;
+  products?: number;
+  pos?: number;
+  neg?: number;
+  neu?: number;
+  aspects?: number;
+  matched?: number;
+  message?: string;
+  dataset?: DatasetInfo;
 }
 
 export interface ModelMetrics {
@@ -247,6 +245,48 @@ export async function del(url: string): Promise<void> {
   await request(url, { method: "DELETE" });
 }
 
+async function openStream(url: string, init?: RequestInit) {
+  const res = await fetch(url, init);
+  if (!res.ok || !res.body) {
+    let msg = `请求失败（${res.status}）`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") msg = body.detail;
+    } catch {
+      /* 非 JSON 响应 */
+    }
+    throw new ApiError(msg);
+  }
+  return res.body.pipeThrough(new TextDecoderStream()).getReader();
+}
+
+/** 逐段读取文本流（选品建议） */
+export async function streamText(url: string, onChunk: (s: string) => void, signal?: AbortSignal) {
+  const reader = await openStream(url, { signal });
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (value) onChunk(value);
+  }
+}
+
+/** 逐行读取 NDJSON 流（上传处理进度） */
+export async function streamLines<T>(url: string, init: RequestInit, onLine: (v: T) => void) {
+  const reader = await openStream(url, init);
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line) onLine(JSON.parse(line) as T);
+    }
+  }
+}
+
 /** 清掉某个数据集的缓存（上传、删除、重新归纳方面之后） */
 export function invalidate(prefix: string) {
   for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k);
@@ -257,6 +297,17 @@ export function qs(params: Record<string, string | number | boolean | null | und
   for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== "") s.set(k, String(v));
   const str = s.toString();
   return str ? `?${str}` : "";
+}
+
+/** 条件第一次成立时调用一次（用于通知父组件「这一块已经加载好」） */
+export function useOnce(cond: boolean, fn?: () => void) {
+  const fired = useRef(false);
+  useEffect(() => {
+    if (cond && !fired.current) {
+      fired.current = true;
+      fn?.();
+    }
+  }, [cond]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**

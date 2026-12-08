@@ -8,13 +8,14 @@ interface Props {
   datasets: DatasetBrief[];
   currentId: string | null;
   page: "report" | "methods";
+  onHome: () => void;
   onSwitch: (id: string) => void;
   onPage: (p: "report" | "methods") => void;
   onUpload: () => void;
   onDelete: (id: string) => void;
 }
 
-export function Header({ datasets, currentId, page, onSwitch, onPage, onUpload, onDelete }: Props) {
+export function Header({ datasets, currentId, page, onHome, onSwitch, onPage, onUpload, onDelete }: Props) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
@@ -43,13 +44,13 @@ export function Header({ datasets, currentId, page, onSwitch, onPage, onUpload, 
   return (
     <header className={`topbar ${scrolled ? "is-scrolled" : ""}`}>
       <div className="topbar-inner">
-        <a className="wordmark" href="#" onClick={(e) => { e.preventDefault(); onPage("report"); }}>
+        <a className="wordmark" href="#" onClick={(e) => { e.preventDefault(); onHome(); }}>
           Review Insight
         </a>
 
         <div className="ds-menu" ref={menu}>
           <button type="button" className="ds-trigger" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-            <span className="ds-name">{current?.name ?? "选择数据"}</span>
+            <span className="ds-name">{current?.name ?? "历史分析"}</span>
             <ChevronDown size={16} aria-hidden />
           </button>
           <AnimatePresence>

@@ -1,6 +1,4 @@
 import { ChartColumn, FileText, FileUp, Tags } from "lucide-react";
-import type { DatasetInfo } from "../api";
-import { num } from "../format";
 
 const STEPS = [
   { icon: FileUp, title: "上传评论", text: "CSV、Excel 或 JSON，一行一条英文评论" },
@@ -9,8 +7,8 @@ const STEPS = [
   { icon: FileText, title: "选品建议", text: "DeepSeek 根据统计结果写出结论" },
 ];
 
-/** 首页顶部的工具说明：第一次打开的人先知道这是做什么的。 */
-export function Intro({ sample, onUpload }: { sample: DatasetInfo; onUpload: () => void }) {
+/** 首页：说明这是什么工具，从上传文件开始。 */
+export function Intro({ onUpload, onSample }: { onUpload: () => void; onSample: () => void }) {
   return (
     <section className="intro">
       <h1>亚马逊商品评论分析</h1>
@@ -29,14 +27,13 @@ export function Intro({ sample, onUpload }: { sample: DatasetInfo; onUpload: () 
       </ol>
 
       <div className="intro-actions">
-        <button type="button" className="btn btn-primary" onClick={onUpload}>上传评论文件</button>
-        <a href="#overview" onClick={(e) => { e.preventDefault(); document.getElementById("overview")?.scrollIntoView({ behavior: "smooth" }); }}>
-          查看示例分析
-        </a>
+        <button type="button" className="btn btn-primary btn-lg" onClick={onUpload}>上传评论文件</button>
+        <span className="quiet">或把文件拖进页面</span>
       </div>
-
-      <p className="intro-sample tnum">
-        以下为示例：{sample.name}，共 {num(sample.reviews)} 条评论，来自 UCSD 公开的 Amazon Reviews 2023 数据集。
+      <p className="intro-sample">
+        没有文件？
+        <button type="button" className="btn-text" onClick={onSample}>用示例数据试试</button>
+        <span className="quiet">亚马逊评论最多的 6 款便携制冰机，20,523 条评论</span>
       </p>
     </section>
   );

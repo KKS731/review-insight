@@ -5,6 +5,8 @@
 """
 import json
 import mimetypes
+import queue
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -17,7 +19,7 @@ mimetypes.add_type("font/woff2", ".woff2")
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -105,9 +107,7 @@ def dataset_info(ds_id: str):
     return _ds(ds_id).info()
 
 
-@app.post("/api/datasets", tags=["数据集"], summary="上传评论文件（CSV / Excel / JSON / JSONL）")
-async def upload(file: UploadFile = File(...), name: str = Form(""), lexicon: str = Form("generic"),
-                 mapping: str = Form("", description='手动指定列，如 {"text": "Review", "rating": "Stars"}')):
+async def _parse_upload(file: UploadFile, mapping: str, lexicon: str):
     raw = await file.read()
     if len(raw) > MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"文件不能超过 {MAX_UPLOAD_MB}MB")
@@ -124,9 +124,55 @@ async def upload(file: UploadFile = File(...), name: str = Form(""), lexicon: st
         raise HTTPException(400, f"方面词典不存在：{lexicon}")
     except (UploadError, ValueError) as e:
         raise HTTPException(400, str(e))
+    return reviews, used, notes, lex
+
+
+@app.post("/api/datasets", tags=["数据集"], summary="上传评论文件（CSV / Excel / JSON / JSONL）")
+async def upload(file: UploadFile = File(...), name: str = Form(""), lexicon: str = Form("generic"),
+                 mapping: str = Form("", description='手动指定列，如 {"text": "Review", "rating": "Stars"}')):
+    reviews, used, notes, lex = await _parse_upload(file, mapping, lexicon)
     ds = registry.add_upload(name.strip() or Path(file.filename or "上传数据").stem, reviews, lex,
                              source=file.filename or "", mapping=used, notes=notes)
     return ds.info()
+
+
+@app.post("/api/datasets/stream", tags=["数据集"],
+          summary="上传并分析，逐行返回处理进度（NDJSON），最后一行包含数据集信息")
+async def upload_stream(file: UploadFile = File(...), name: str = Form(""), lexicon: str = Form("generic"),
+                        mapping: str = Form(""), induce: bool = Form(False)):
+    reviews, used, notes, lex = await _parse_upload(file, mapping, lexicon)
+    q: queue.Queue = queue.Queue()
+
+    def emit(stage, status, **info):
+        q.put({"stage": stage, "status": status, **info})
+
+    def work():
+        try:
+            n_products = reviews["product_id"].nunique()
+            emit("parse", "done", rows=len(reviews), products=int(n_products), notes=notes)
+            ds = registry.add_upload(name.strip() or Path(file.filename or "上传数据").stem, reviews, lex,
+                                     source=file.filename or "", mapping=used, notes=notes, progress=emit)
+            if induce and llm.available():
+                emit("induce", "start")
+                try:
+                    ds = registry.set_lexicon(ds.id, report.induce_lexicon(ds))
+                    emit("induce", "done", aspects=len(ds.lexicon.aspects))
+                except Exception as e:                       # 归纳失败时沿用原词典
+                    emit("induce", "skipped", message=str(e)[:120])
+            emit("done", "done", dataset=ds.info())
+        except Exception as e:
+            emit("error", "error", message=str(e))
+        finally:
+            q.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines():
+        while (item := q.get()) is not None:
+            yield json.dumps(item, ensure_ascii=False, default=str) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/datasets/preview", tags=["数据集"], summary="只解析不保存：查看自动识别的列和前几行")
@@ -236,18 +282,15 @@ def review_detail(ds_id: str, rid: int):
     return _call(analysis.review_detail, _ds(ds_id), rid)
 
 
-# ------------------------------------------------------------------ AI 报告
-@app.get("/api/datasets/{ds_id}/report", tags=["AI 报告"], summary="读取已生成的选品报告（没有则返回 null）")
-def get_report(ds_id: str):
-    return {"llm": llm.available(), "cached": report.cached_report(_ds(ds_id))}
-
-
-@app.post("/api/datasets/{ds_id}/report", tags=["AI 报告"], summary="生成选品报告（DeepSeek）")
-def make_report(ds_id: str, regenerate: bool = False):
-    try:
-        return report.get_report(_ds(ds_id), regenerate)
-    except llm.LLMUnavailable as e:
-        raise HTTPException(503, str(e))
+# ------------------------------------------------------------------ 选品建议
+@app.get("/api/datasets/{ds_id}/report", tags=["选品建议"],
+         summary="选品建议（Markdown，逐段流式返回；已生成过的直接返回缓存）")
+def stream_report(ds_id: str, regenerate: bool = False):
+    ds = _ds(ds_id)
+    if (regenerate or report.cached_report(ds) is None) and not llm.available():
+        raise HTTPException(503, "未配置 DeepSeek API Key，无法生成选品建议")
+    return StreamingResponse(report.stream_report(ds, regenerate), media_type="text/plain; charset=utf-8",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ------------------------------------------------------------------ 前端（之后放在 frontend/dist）

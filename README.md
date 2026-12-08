@@ -1,6 +1,6 @@
 # Review Insight · 跨境电商英文评论洞察
 
-上传亚马逊等平台的英文买家评论，自动统计好评 / 差评，提炼买家**吐槽**和**夸赞**的高频点，对比竞品，并由大模型生成选品报告，辅助跨境卖家选品。
+打开首页上传亚马逊等平台的英文买家评论，分析结果按顺序逐块生成：自动统计好评 / 差评，提炼买家**吐槽**和**夸赞**的高频点，对比竞品，并由大模型生成选品报告，辅助跨境卖家选品。
 
 内置示例：亚马逊评论数最多的 6 款便携制冰机（AGLUCKY、GE Profile Opal、EUHOMY、Silonn、hOmeLabs、Frigidaire），共 20,523 条真实买家评论。
 
@@ -15,7 +15,7 @@
 | 竞品对比 | 商品 × 方面 的吐槽率矩阵，指出每个方面最好 / 最差的竞品 | 统计 |
 | 趋势 | 评分、差评占比、某方面吐槽率随时间的变化 | 统计 |
 | 索引行 | 关键词在评论中的上下文（KWIC） | 语料库检索 |
-| AI 选品报告 | 把统计结果交给 DeepSeek，生成结论、各竞品优劣、差异化机会、选品和 Listing 建议 | 大模型 |
+| 选品建议 | 把统计结果交给 DeepSeek，逐字流式写出结论、各款优劣、共有问题、选品和 Listing 建议 | 大模型 |
 | 自动归纳方面 | 上传其他品类时，由 DeepSeek 根据关键词归纳评价方面 | 关键性分析 + 大模型 |
 
 ## 运行
@@ -51,6 +51,7 @@ uvicorn backend.app.main:app --port 8000
 | GET | `/api/lexicons` | 可用的方面词典 |
 | GET | `/api/datasets` | 数据集列表 |
 | POST | `/api/datasets` | 上传评论文件（表单字段：`file`、`name`、`lexicon`、`mapping`） |
+| POST | `/api/datasets/stream` | 上传并分析，逐行返回处理进度（NDJSON），最后一行是数据集信息 |
 | POST | `/api/datasets/preview` | 只解析不保存，查看自动识别的列 |
 | GET / DELETE | `/api/datasets/{id}` | 数据集信息 / 删除上传的数据集 |
 | POST | `/api/datasets/{id}/aspects/induce` | DeepSeek 自动归纳方面词典 |
@@ -64,7 +65,7 @@ uvicorn backend.app.main:app --port 8000
 | GET | `/api/datasets/{id}/kwic` | 索引行（`term=stopped working`） |
 | GET | `/api/datasets/{id}/reviews` | 评论检索（按商品、好差评、星级、方面、关键词、矛盾评论筛选） |
 | GET | `/api/datasets/{id}/reviews/{rid}` | 单条评论详情与模型判断依据 |
-| GET / POST | `/api/datasets/{id}/report` | 读取 / 生成 AI 选品报告 |
+| GET | `/api/datasets/{id}/report` | 选品建议，Markdown 逐段流式返回（`?regenerate=true` 重新生成） |
 
 指标定义：
 - **吐槽率**：差评且提到该方面的评论数 ÷ 该商品全部评论数（每 100 条评论里有几条在吐槽它）

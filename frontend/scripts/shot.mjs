@@ -1,6 +1,6 @@
-// 用本机 Chrome 打开页面截图，检查界面效果。
-// 用法：node scripts/shot.mjs [地址] [宽度]
-// 截图保存到 scripts/shots/（不提交）
+// 用本机 Chrome 走一遍主要流程并截图，检查界面效果。
+// 用法：node scripts/shot.mjs [地址] [宽度] [像素比]
+// 截图保存到 scripts/shots/（不提交）。上传测试的数据集会在结束时删除。
 import fs from "node:fs";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
@@ -30,67 +30,73 @@ const shot = async (name, full = false) => {
 };
 const scrollTo = async (id) => {
   await page.evaluate((id) => document.getElementById(id)?.scrollIntoView({ block: "start" }), id);
-  await sleep(1400);
+  await sleep(900);
 };
+const waitDone = () => page.waitForFunction(() => !document.querySelector(".progress"), { timeout: 120000 });
+const click = (sel) => page.evaluate((sel) => document.querySelector(sel)?.click(), sel);
 
+// 1. 首页
 await page.goto(BASE, { waitUntil: "networkidle0" });
-await sleep(1500);
-await shot("01-top");
+await sleep(800);
+await shot("01-home");
 
-for (const id of ["products", "map", "quotes", "words", "trend", "advice"]) {
+// 2. 示例数据：生成过程中和完成后
+await page.evaluate(() => [...document.querySelectorAll(".intro-sample .btn-text")][0]?.click());
+await sleep(900);
+await shot("02-stream-early");
+await sleep(1200);
+await page.evaluate(() => window.scrollTo(0, 900));
+await sleep(300);
+await shot("03-stream-mid");
+await page.waitForSelector("#advice", { timeout: 60000 });
+await scrollTo("advice");
+await sleep(500);
+await shot("04-advice-streaming");
+await waitDone();
+await sleep(400);
+await shot("05-advice-done");
+await page.evaluate(() => window.scrollTo(0, 0));
+await sleep(500);
+await shot("06-done-top");
+for (const id of ["products", "map", "quotes", "words", "trend"]) {
   await scrollTo(id);
-  await shot(`02-${id}`);
+  await shot(`07-${id}`);
 }
 
-// 点问题地图里 GE 的「耐用性」格子，打开原话面板
+// 3. 原话面板
 await scrollTo("map");
 await page.evaluate(() => {
   const rows = [...document.querySelectorAll(".matrix .m-row:not(.m-head)")];
   rows[0]?.querySelectorAll(".m-cell")[2]?.click();
 });
-await sleep(1200);
-await shot("03-drawer");
-await page.keyboard.press("Escape");
-await sleep(600);
-
-// 选中一款商品
-await page.evaluate(() => [...document.querySelectorAll(".product-bar .tab")][3]?.click());
-await sleep(1500);
-await page.evaluate(() => window.scrollTo(0, 0));
-await sleep(800);
-await shot("04-product");
-await scrollTo("map");
-await shot("05-product-map");
-
-await page.goto(BASE + "#ice-makers/methods", { waitUntil: "networkidle0" });
 await sleep(1000);
-await shot("06-methods", true);
+await shot("08-drawer");
+await page.keyboard.press("Escape");
+await sleep(500);
 
+// 4. 上传 Excel
 await page.goto(BASE, { waitUntil: "networkidle0" });
-await sleep(800);
-await page.evaluate(() => document.querySelector(".topbar .btn-primary")?.click());
-await sleep(700);
-await shot("07-upload");
-
-// 上传测试文件，走完整流程，最后删除这份上传
-await page.goto(BASE, { waitUntil: "networkidle0" });
-await sleep(600);
-await page.evaluate(() => document.querySelector(".topbar .btn-primary")?.click());
+await sleep(500);
+await click(".intro-actions .btn-primary");
 await sleep(500);
 const input = await page.$('.modal input[type="file"]');
 await input.uploadFile(XLSX);
 await page.waitForSelector(".field-grid", { timeout: 30000 });
-await sleep(600);
-await shot("08-upload-preview");
-await page.evaluate(() => document.querySelector(".modal-actions .btn-primary")?.click());
-await page.waitForFunction(() => !document.querySelector(".modal") && location.hash.length > 3 && !location.hash.includes("ice-makers"), { timeout: 120000 });
-await sleep(2500);
+await sleep(500);
+await shot("09-upload-preview");
+await click(".modal-actions .btn-primary");
+await sleep(250);
+await shot("10-upload-processing");
+await page.waitForFunction(() => location.hash.length > 3, { timeout: 60000 });
+await sleep(1500);
+await shot("11-upload-stream");
+await waitDone();
 const upId = await page.evaluate(() => location.hash.slice(1).split("/")[0]);
-await shot("09-uploaded-top");
-for (const id of ["products", "map", "quotes", "words", "trend", "advice"]) {
-  await scrollTo(id);
-  await shot(`10-uploaded-${id}`);
-}
+await page.evaluate(() => window.scrollTo(0, 0));
+await sleep(400);
+await shot("12-upload-done-top");
+await scrollTo("advice");
+await shot("13-upload-advice");
 await page.evaluate((id) => fetch(`/api/datasets/${id}`, { method: "DELETE" }), upId);
 console.log("deleted test upload", upId);
 
