@@ -1,6 +1,6 @@
 import {
   Archive, Droplets, Gauge, Hammer, Hand, Headset, Package, Palette, PartyPopper, Ruler, Snowflake,
-  SprayCan, Tag, Timer, Volume2, Wrench, Dot, type LucideIcon,
+  SprayCan, Tag, Timer, Volume2, Wrench, Dot, RotateCcw, Thermometer, BatteryFull, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 
 export const num = (n: number) => n.toLocaleString("en-US");
@@ -40,6 +40,29 @@ const ICONS: Record<string, LucideIcon> = {
   shipping: Package,
 };
 
-export const aspectIcon = (id: string): LucideIcon => ICONS[id] ?? Dot;
+// AI 归纳出的方面 id 不固定，按英文关键词匹配图标
+const ICON_RULES: [RegExp, LucideIcon][] = [
+  [/durab|reliab|broke|fail/, Wrench],
+  [/warrant|return|refund/, RotateCcw],
+  [/service|support|seller/, Headset],
+  [/noise|sound|loud|quiet/, Volume2],
+  [/size|capacity|space|dimension|fit/, Ruler],
+  [/cool|cold|temp|freez|ice/, Snowflake],
+  [/heat|warm/, Thermometer],
+  [/appear|look|design|style|color/, Palette],
+  [/damage|ship|deliver|packag/, Package],
+  [/value|price|cost|money/, Tag],
+  [/quality|build|material/, Hammer],
+  [/ease|usab|setup|instruct|operat/, Hand],
+  [/clean|hygien|smell|mold/, SprayCan],
+  [/leak|water|drain/, Droplets],
+  [/speed|fast|time/, Timer],
+  [/batter|power|charg/, BatteryFull],
+  [/perform|effect/, Gauge],
+  [/safe/, ShieldCheck],
+];
+
+export const aspectIcon = (id: string): LucideIcon =>
+  ICONS[id] ?? ICON_RULES.find(([re]) => re.test(id.toLowerCase()))?.[1] ?? Dot;
 
 export const LABEL_TEXT = { neg: "差评", pos: "好评", neu: "中评" } as const;
