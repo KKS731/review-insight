@@ -6,6 +6,7 @@ import { Tabs } from "./Tabs";
 type Mode = "neg" | "pos";
 
 interface Props {
+  title: string;
   compare: Compare | null;
   overall: AspectStat[] | null;
   selected: string | null;
@@ -16,7 +17,7 @@ interface Props {
 /**
  * 问题地图：行是评价方面，列是商品。圆点面积 = 每 100 条评论中吐槽（或夸赞）该方面的条数。
  */
-export function Matrix({ compare, overall, selected, onSelectProduct, onOpen }: Props) {
+export function Matrix({ title, compare, overall, selected, onSelectProduct, onOpen }: Props) {
   const [mode, setMode] = useState<Mode>("neg");
   const [entered, setEntered] = useState(false);
   const [staggering, setStaggering] = useState(true);
@@ -39,6 +40,7 @@ export function Matrix({ compare, overall, selected, onSelectProduct, onOpen }: 
 
   if (!compare || !overall) return <div className="matrix" ref={ref} aria-busy />;
 
+
   const key = mode === "neg" ? "complaint_rate" : "praise_rate";
   const all = Object.fromEntries(overall.map((a) => [a.id, a]));
   const max = Math.max(
@@ -57,7 +59,8 @@ export function Matrix({ compare, overall, selected, onSelectProduct, onOpen }: 
 
   return (
     <div className="matrix-wrap">
-      <div className="matrix-controls">
+      <div className="section-head">
+        <h2>{title}</h2>
         <Tabs
           ariaLabel="看吐槽还是夸赞"
           value={mode}
@@ -65,10 +68,6 @@ export function Matrix({ compare, overall, selected, onSelectProduct, onOpen }: 
           tone={mode}
           options={[{ value: "neg", label: "吐槽" }, { value: "pos", label: "夸赞" }]}
         />
-        <p className="matrix-legend">
-          <span className={`legend-dot legend-${mode}`} aria-hidden />
-          圆点越大，{word}的人越多。点一下看原话。
-        </p>
       </div>
 
       <div
@@ -116,7 +115,9 @@ export function Matrix({ compare, overall, selected, onSelectProduct, onOpen }: 
                     aria-label={`${c.name}，${a.name}：每 100 条评论 ${per100(v)} 条${word}`}
                     style={{ "--d": `${row * 35 + col * 12}ms` } as React.CSSProperties}
                   >
-                    <span className="m-dot" style={{ transform: `scale(${scale(v)})` }} />
+                    <span className="m-dot-box">
+                      <span className="m-dot" style={{ transform: `scale(${scale(v)})` }} />
+                    </span>
                     <span className="m-val tnum">{per100(v)}</span>
                   </button>
                 );
@@ -125,7 +126,7 @@ export function Matrix({ compare, overall, selected, onSelectProduct, onOpen }: 
           );
         })}
       </div>
-      <p className="matrix-foot">数字为每 100 条评论中{word}该方面的条数。</p>
+      <p className="matrix-foot">数值为每百条评论中的{word}条数</p>
     </div>
   );
 }

@@ -9,6 +9,7 @@ interface Preview {
   rows: number;
   mapping: Record<string, string>;
   notes: string[];
+  suggested_lexicon: string;
 }
 
 const FIELDS: { key: string; name: string; required?: boolean }[] = [
@@ -59,7 +60,6 @@ export function Upload({ open, file: dropped, llm, onClose, onDone }: {
     setFile(f);
     setError(null);
     setName(f.name.replace(/\.[^.]+$/, ""));
-    setLexicon(/ice|制冰/i.test(f.name) ? "ice_maker" : "generic");
     setBusy("正在读取");
     try {
       const fd = new FormData();
@@ -67,6 +67,7 @@ export function Upload({ open, file: dropped, llm, onClose, onDone }: {
       const p = await post<Preview>("/api/datasets/preview", fd);
       setPreview(p);
       setMapping(p.mapping);
+      setLexicon(p.suggested_lexicon === "ice_maker" ? "ice_maker" : "generic");
     } catch (e) {
       setError((e as Error).message);
       setPreview(null);
@@ -131,11 +132,11 @@ export function Upload({ open, file: dropped, llm, onClose, onDone }: {
               {!file && (
                 <div className="upload-start">
                   <FileSpreadsheet size={40} strokeWidth={1.25} aria-hidden />
-                  <p>CSV、Excel 或 JSON 文件，至少要有一列英文评论正文。星级、日期、商品名会自动识别。</p>
+                  <p>支持 CSV、Excel、JSON，需包含英文评论正文</p>
                   <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
                     选择文件
                   </button>
-                  <p className="quiet">也可以直接把文件拖进这个窗口。</p>
+                  <p className="quiet">或将文件拖入窗口</p>
                 </div>
               )}
 
@@ -187,7 +188,7 @@ export function Upload({ open, file: dropped, llm, onClose, onDone }: {
                       {lexicon === "generic" && llm && (
                         <label className="check">
                           <input type="checkbox" checked={induce} onChange={(e) => setInduce(e.target.checked)} />
-                          让 DeepSeek 按这批评论归纳评价方面（多花约 10 秒）
+                          用 DeepSeek 归纳评价方面（约 10 秒）
                         </label>
                       )}
                     </>

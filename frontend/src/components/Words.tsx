@@ -23,12 +23,11 @@ export function Words({ dsId, product }: { dsId: string; product: string | null 
   return (
     <div className="words-section">
       <div className="butterfly">
-        <TermColumn title="差评里多说的" terms={neg.data.terms} max={max} tone="neg" n={neg.data.n_target}
+        <TermColumn title="差评高频词" terms={neg.data.terms} max={max} tone="neg" n={neg.data.n_target}
           pick={pick} onPick={(term) => setPick({ term, tone: "neg" })} />
-        <TermColumn title="好评里多说的" terms={pos.data.terms} max={max} tone="pos" n={pos.data.n_target}
+        <TermColumn title="好评高频词" terms={pos.data.terms} max={max} tone="pos" n={pos.data.n_target}
           pick={pick} onPick={(term) => setPick({ term, tone: "pos" })} />
       </div>
-      <p className="note">条越长，这个词在两类评论里的使用差异越显著（对数似然比）。词已还原为原形，break 也包括 broke、broken。</p>
       {pick && <Concordance dsId={dsId} product={product} term={pick.term} tone={pick.tone} />}
     </div>
   );
@@ -51,8 +50,13 @@ function TermColumn({ title, terms, max, tone, n, pick, onPick }: {
     <div className={`term-col tone-${tone}`}>
       <h3 className="col-title">
         {title}
-        <small className="tnum">共 {num(n)} 条{tone === "neg" ? "差评" : "好评"}</small>
+        <small className="tnum">{num(n)} 条</small>
       </h3>
+      <div className="term term-head" aria-hidden>
+        <span>词</span>
+        <span>差异显著性</span>
+        <span>{tone === "neg" ? "差评中 / 好评中" : "好评中 / 差评中"}</span>
+      </div>
       <ol>
         {terms.map((t, i) => (
           <li key={t.term}>
@@ -66,7 +70,9 @@ function TermColumn({ title, terms, max, tone, n, pick, onPick }: {
               <span className="term-track">
                 <span className="term-fill grow-x" style={{ transform: `scaleX(${t.ll / max})`, "--d": `${i * 30}ms` } as React.CSSProperties} />
               </span>
-              <span className="term-share tnum">{pct(t.target_share)}</span>
+              <span className="term-share tnum">
+                <b>{pct(t.target_share)}</b> / {pct(t.reference_share)}
+              </span>
             </button>
           </li>
         ))}
@@ -87,7 +93,7 @@ function Concordance({ dsId, product, term, tone }: { dsId: string; product: str
       <h3 className="kwic-title">
         <span className={`kwic-term tone-${tone}`}>{term}</span>
         <small className="tnum">
-          出现在 {num(data.reviews)} 条评论里：差评 {num(by.neg ?? 0)}，好评 {num(by.pos ?? 0)}，中评 {num(by.neu ?? 0)}
+          {num(data.reviews)} 条评论　差评 {num(by.neg ?? 0)}　好评 {num(by.pos ?? 0)}　中评 {num(by.neu ?? 0)}
         </small>
       </h3>
       <div className="kwic-lines fade-swap">

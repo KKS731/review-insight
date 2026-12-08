@@ -7,6 +7,8 @@ import puppeteer from "puppeteer-core";
 
 const BASE = process.argv[2] ?? "http://127.0.0.1:8000/";
 const WIDTH = Number(process.argv[3] ?? 1440);
+const DPR = Number(process.argv[4] ?? 1);
+const XLSX = path.join(import.meta.dirname, "..", "..", "data", "sample", "upload_example.xlsx");
 const OUT = path.join(import.meta.dirname, "shots");
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -16,7 +18,7 @@ const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe",
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-proxy-server"] });
 const page = await browser.newPage();
-await page.setViewport({ width: WIDTH, height: 900, deviceScaleFactor: 1 });
+await page.setViewport({ width: WIDTH, height: 900, deviceScaleFactor: DPR });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -69,6 +71,28 @@ await sleep(800);
 await page.evaluate(() => document.querySelector(".topbar .btn-primary")?.click());
 await sleep(700);
 await shot("07-upload");
+
+// 上传测试文件，走完整流程，最后删除这份上传
+await page.goto(BASE, { waitUntil: "networkidle0" });
+await sleep(600);
+await page.evaluate(() => document.querySelector(".topbar .btn-primary")?.click());
+await sleep(500);
+const input = await page.$('.modal input[type="file"]');
+await input.uploadFile(XLSX);
+await page.waitForSelector(".field-grid", { timeout: 30000 });
+await sleep(600);
+await shot("08-upload-preview");
+await page.evaluate(() => document.querySelector(".modal-actions .btn-primary")?.click());
+await page.waitForFunction(() => !document.querySelector(".modal") && location.hash.length > 3 && !location.hash.includes("ice-makers"), { timeout: 120000 });
+await sleep(2500);
+const upId = await page.evaluate(() => location.hash.slice(1).split("/")[0]);
+await shot("09-uploaded-top");
+for (const id of ["products", "map", "quotes", "words", "trend", "advice"]) {
+  await scrollTo(id);
+  await shot(`10-uploaded-${id}`);
+}
+await page.evaluate((id) => fetch(`/api/datasets/${id}`, { method: "DELETE" }), upId);
+console.log("deleted test upload", upId);
 
 console.log(errors.length ? "ERRORS:\n" + errors.join("\n") : "no console errors");
 await browser.close();

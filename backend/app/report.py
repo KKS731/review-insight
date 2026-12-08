@@ -14,19 +14,30 @@ from .config import CACHE_DIR, SAMPLE_DIR
 from .store import Dataset
 
 REPORT_SCHEMA = """{
-  "headline": "一句话结论（30 字以内）",
-  "market_overview": "这个品类买家最在意什么、最常吐槽什么（2-3 句）",
+  "headline": "一句话结论，25 字以内",
+  "market_overview": "买家最在意什么、最常抱怨什么，2 句",
   "products": [
-    {"id": "商品 id", "verdict": "推荐 | 谨慎 | 不推荐", "strengths": ["优势，带数据"], "weaknesses": ["短板，带数据"],
-     "summary": "一句话点评"}
+    {"id": "商品 id", "verdict": "推荐 | 谨慎 | 不推荐", "strengths": ["优势，每条 20 字以内"],
+     "weaknesses": ["短板，每条 20 字以内"], "summary": "一句话，25 字以内"}
   ],
   "opportunities": [
-    {"title": "差异化机会（所有竞品共同的痛点）", "evidence": "数据依据", "suggestion": "产品 / 运营上怎么做"}
+    {"title": "多款商品共有的问题，10 字以内", "evidence": "数据依据，一句", "suggestion": "怎么改，一句"}
   ],
-  "selection_advice": ["给跨境卖家的选品建议，3-5 条"],
-  "listing_tips": ["Listing 文案可以强调的卖点，3 条"],
-  "risks": ["需要注意的风险，2-3 条"]
+  "selection_advice": ["选品建议，3-4 条，每条 30 字以内"],
+  "listing_tips": ["Listing 可以强调的卖点，3 条，每条 25 字以内"],
+  "risks": ["风险，2-3 条，每条 30 字以内"]
 }"""
+
+STYLE = """写作要求：
+- 像分析师写给老板的内部备忘录：平实、具体、短句，直接给判断。
+- 只用下面给出的数据，不要编造数字；百分比取整数（如 23%），不要小数。
+- 「吐槽率 23%」的意思是：每 100 条评论里有 23 条差评提到这一点。
+- 不要用加号、斜杠拼接短语；不要用「突围」「赋能」「抓手」「闭环」「打造」「助力」「痛点」「标杆」「亮点」这类词。
+- 不要感叹号，不要总结式的套话。商品用品牌名称呼。"""
+
+
+def _pc(x) -> int:
+    return int(round((x or 0) * 100))
 
 
 def _payload(ds: Dataset) -> dict:
@@ -40,8 +51,8 @@ def _payload(ds: Dataset) -> dict:
         prods.append({
             "id": p["id"], "name": p["short_name"], "title": (p.get("title") or "")[:120], "price": p.get("price"),
             "reviews": p["reviews"], "avg_rating": p["avg_rating"],
-            "neg_share": p["sentiment_share"]["neg"], "pos_share": p["sentiment_share"]["pos"],
-            "aspects": {a["name"]: {"吐槽率": a["complaint_rate"], "夸赞率": a["praise_rate"]} for a in asp},
+            "差评率%": _pc(p["sentiment_share"]["neg"]), "好评率%": _pc(p["sentiment_share"]["pos"]),
+            "aspects": {a["name"]: {"吐槽率%": _pc(a["complaint_rate"]), "夸赞率%": _pc(a["praise_rate"])} for a in asp},
             "complaint_quotes": quotes,
         })
     kn = analysis.keyness(ds, top=25)
@@ -52,7 +63,7 @@ def _payload(ds: Dataset) -> dict:
         "products": prods,
         "negative_keywords": [t["term"] for t in kn["terms"]],
         "positive_keywords": [t["term"] for t in kp["terms"]],
-        "note": "吐槽率 = 差评且提到该方面的评论 / 该商品全部评论；夸赞率同理",
+        "note": "吐槽率% = 每 100 条评论中差评且提到该方面的条数；夸赞率% 同理",
     }
 
 
@@ -71,12 +82,11 @@ def get_report(ds: Dataset, regenerate: bool = False) -> dict:
     if not llm.available():
         raise llm.LLMUnavailable("未配置 DeepSeek API Key，无法生成 AI 报告")
     prompt = (
-        "你是一名跨境电商选品分析师。下面是亚马逊同类竞品的买家评论统计结果（已由程序算好，数字可信）。"
-        "请据此写一份中文选品分析，所有结论必须引用下面的数据，不要编造数据。"
-        f"严格按这个 JSON 结构输出：\n{REPORT_SCHEMA}\n\n数据：\n"
+        "下面是亚马逊同类竞品的买家评论统计结果，数字已由程序算好。请据此写一份中文选品分析。\n"
+        f"{STYLE}\n\n严格按这个 JSON 结构输出：\n{REPORT_SCHEMA}\n\n数据：\n"
         + json.dumps(payload, ensure_ascii=False)
     )
-    out = llm.chat_json(prompt, system="你是严谨的电商数据分析师，只输出 JSON。", temperature=0.3)
+    out = llm.chat_json(prompt, system="你是跨境电商选品分析师，只输出 JSON。", temperature=0.4)
     report = {"generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "model": "DeepSeek",
               "report": out}
     CACHE_DIR.mkdir(parents=True, exist_ok=True)

@@ -38,7 +38,7 @@ export function Quotes({ dsId, product, aspects }: { dsId: string; product: stri
       <div className="quote-cols">
         <div>
           <h3 className="col-title tone-neg">
-            差评怎么说
+            差评
             {ready(neg) && <small className="tnum">{num(neg.data!.total)} 条</small>}
           </h3>
           {ready(neg) && (
@@ -49,7 +49,7 @@ export function Quotes({ dsId, product, aspects }: { dsId: string; product: stri
         </div>
         <div>
           <h3 className="col-title tone-pos">
-            好评怎么说
+            好评
             {ready(pos) && <small className="tnum">{num(pos.data!.total)} 条</small>}
           </h3>
           {ready(pos) && (

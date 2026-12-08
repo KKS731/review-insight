@@ -139,7 +139,11 @@ async def upload_preview(file: UploadFile = File(...), mapping: str = Form("")):
         raise HTTPException(400, str(e))
     head = reviews.head(5).copy()
     head["date"] = head["date"].astype(str)
+    # 按内容推荐方面词典：三成以上评论提到 ice 就用制冰机词典
+    ice_share = reviews["text"].str.contains(r"\bice\b", case=False, regex=True).mean() if len(reviews) else 0
+    suggested = "ice_maker" if ice_share >= 0.3 else "generic"
     return {"columns": [str(c) for c in table.columns], "rows": len(table), "mapping": used, "notes": notes,
+            "suggested_lexicon": suggested,
             "preview": json.loads(head.to_json(orient="records", force_ascii=False))}
 
 

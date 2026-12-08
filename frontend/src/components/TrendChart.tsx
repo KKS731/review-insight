@@ -9,7 +9,8 @@ const MIN_REVIEWS = 15;            // 评论太少的季度不画，避免一两
 const H = 320;
 const M = { top: 16, right: 112, bottom: 28, left: 44 };
 
-export function TrendChart({ dsId, products, aspects, selected, hasRating }: {
+export function TrendChart({ title, dsId, products, aspects, selected, hasRating }: {
+  title: string;
   dsId: string;
   products: Product[];
   aspects: AspectDef[];
@@ -107,18 +108,18 @@ export function TrendChart({ dsId, products, aspects, selected, hasRating }: {
 
   return (
     <div className="trend">
-      <div className="trend-controls">
+      <div className="section-head">
+        <h2>{title}</h2>
         <label className="select-line">
           <span className="sr-only">指标</span>
           <select value={metric} onChange={(e) => setMetric(e.target.value as Metric)}>
             {hasRating && <option value="rating">平均星级</option>}
             <option value="neg">差评占比</option>
             {aspects.map((a) => (
-              <option key={a.id} value={`aspect:${a.id}`}>吐槽{a.name}的比例</option>
+              <option key={a.id} value={`aspect:${a.id}`}>吐槽率：{a.name}</option>
             ))}
           </select>
         </label>
-        <span className="note">按季度统计，评论少于 {MIN_REVIEWS} 条的季度不画。</span>
       </div>
 
       <div className="trend-body">

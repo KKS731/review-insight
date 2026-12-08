@@ -101,7 +101,7 @@ export function App() {
         {ds.data && ds.data.id === currentId && (
           route.page === "methods"
             ? <Methods ds={ds.data} />
-            : <ReportPage key={ds.data.id} ds={ds.data} llm={!!health.data?.llm} />
+            : <ReportPage key={ds.data.id} ds={ds.data} llm={!!health.data?.llm} onUpload={() => { setDropped(null); setUploadOpen(true); }} />
         )}
       </main>
 

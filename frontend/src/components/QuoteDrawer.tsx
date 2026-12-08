@@ -95,7 +95,8 @@ export function QuoteDrawer({ dsId, target, productName, onChange, onClose }: Pr
               {fresh && (
                 <div key={`${target.aspect}-${target.product}-${target.label}`} className="fade-swap">
                   <p className="drawer-count">
-                    {target.label === "neg" ? "差评" : "好评"}里有 <b className="tnum">{num(data.total)}</b> 条提到，按「有用」票数排序
+                    <span><b className="tnum">{num(data.total)}</b> 条{target.label === "neg" ? "差评" : "好评"}提到</span>
+                    <span>按有用票数排序</span>
                   </p>
                   <QuoteList
                     items={data.examples}

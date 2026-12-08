@@ -44,10 +44,6 @@ export function Header({ datasets, currentId, page, onSwitch, onPage, onUpload, 
     <header className={`topbar ${scrolled ? "is-scrolled" : ""}`}>
       <div className="topbar-inner">
         <a className="wordmark" href="#" onClick={(e) => { e.preventDefault(); onPage("report"); }}>
-          <svg viewBox="0 0 32 32" aria-hidden>
-            <circle cx="12" cy="17" r="6" fill="var(--star)" />
-            <circle cx="22" cy="12" r="4" fill="var(--accent)" />
-          </svg>
           Review Insight
         </a>
 

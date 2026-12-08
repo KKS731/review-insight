@@ -41,13 +41,13 @@ export function Advice({ dsId, products, llm }: { dsId: string; products: Produc
       <div className="advice advice-empty">
         {llm ? (
           <>
-            <p>根据上面的统计结果，由 DeepSeek 写一份选品分析。</p>
+            <p>基于本页统计数据生成选品分析，约需 10 秒。</p>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => generate(false)}>
-              {busy ? "正在生成" : "生成选品建议"}
+              {busy ? "生成中" : "生成"}
             </button>
           </>
         ) : (
-          <p>未配置 DeepSeek API Key，无法生成。在项目根目录的 .env 中填写后重启服务。</p>
+          <p>未配置 DeepSeek API Key。在 .env 中填写后重启服务。</p>
         )}
         {busy && <span className="progress-line" aria-hidden />}
         {error && <p className="error">{error}</p>}
@@ -80,7 +80,7 @@ export function Advice({ dsId, products, llm }: { dsId: string; products: Produc
         ))}
       </div>
 
-      <h3 className="advice-h">还没人做好的地方</h3>
+      <h3 className="advice-h">共同痛点</h3>
       <ol className="opportunities">
         {r.opportunities.map((o) => (
           <li key={o.title}>
@@ -93,7 +93,7 @@ export function Advice({ dsId, products, llm }: { dsId: string; products: Produc
 
       <div className="advice-cols">
         <div>
-          <h3 className="advice-h">选品</h3>
+          <h3 className="advice-h">选品建议</h3>
           <ul>{r.selection_advice.map((s) => <li key={s}>{s}</li>)}</ul>
         </div>
         <div>
@@ -107,10 +107,10 @@ export function Advice({ dsId, products, llm }: { dsId: string; products: Produc
       </div>
 
       <p className="advice-foot">
-        <span>由 DeepSeek 根据本页统计结果撰写，生成于 {doc.generated_at}</span>
+        <span className="tnum">DeepSeek 生成于 {doc.generated_at}</span>
         {llm && (
           <button type="button" className="btn-text" disabled={busy} onClick={() => generate(true)}>
-            {busy ? "正在重新生成" : "重新生成"}
+            {busy ? "生成中" : "重新生成"}
           </button>
         )}
       </p>

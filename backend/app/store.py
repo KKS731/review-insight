@@ -2,6 +2,7 @@
 import datetime as dt
 import hashlib
 import json
+import re
 import shutil
 import threading
 import uuid
@@ -75,8 +76,9 @@ def short_name(p: dict) -> str:
     brand = (p.get("brand") or "").strip()
     if brand:
         return brand.title() if brand.isupper() and len(brand) > 4 else brand
-    words = str(p.get("title") or p.get("id")).split()
-    return " ".join(words[:4])
+    # 上传数据的商品名常是整段标题：先在逗号、竖线、括号处截断，再取前 4 个词
+    head = re.split(r"[,，|｜(（]| - ", str(p.get("title") or p.get("id")))[0]
+    return " ".join(head.split()[:4]) or str(p.get("id"))
 
 
 def enrich(reviews: pd.DataFrame, lexicon: Lexicon) -> pd.DataFrame:
